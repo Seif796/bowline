@@ -1,0 +1,14 @@
+# Do something on a schedule.
+# Five fields: minute hour day of the month month day of the week.
+#   *        every one          */5      every fifth
+#   5        just that one      1-4      a range
+#   1-10/2   every other one in the range
+# Anything it cannot read stops on that line instead of guessing.
+# It looks at the clock once a minute, never in between, in local time.
+
+@cron "*/5 * * * *" {
+    > "five past, ten past, and so on"
+}
+
+# The whole file runs top to bottom, so a schedule at the end runs for ever:
+# put a schedule last, and stop it with Ctrl+C.

@@ -1,0 +1,8 @@
+# Sending to Discord. A bot token goes in a file called discord.key.
+# Put the channel's id where 1234567890 is.
+
+~ key : secret = @secret "discord.key"
+~ chat : connector = discord(key)
+
+~ res : map = @post chat "/channels/1234567890/messages" map("content", "hello from Bowline")
+> "Discord answered " + tojson(at(res, "status"))

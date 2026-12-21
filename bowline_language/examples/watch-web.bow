@@ -1,0 +1,7 @@
+# When a site's answer changes, do something.
+# The first answer runs the block too, with changed false.
+
+@watch web "https://example.com" as answer every 60 {
+    > "it answered " + tojson(at(answer, "status")) + ", changed: " + tojson(at(answer, "changed"))
+    > "the answer is " + tojson(count(at(answer, "body"))) + " characters"
+}

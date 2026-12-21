@@ -1,0 +1,18 @@
+# A program made to be left running, with no window.
+#
+#   start.bat --background background.bow     starts it and comes back
+#   start.bat --runs                          is it alive?
+#   start.bat --log background                the last lines it printed
+#   start.bat --stop background               stops it
+#
+# It writes a line every ten seconds, so the log has something in it. It stops
+# when you stop it, or when the computer restarts: nothing here installs a
+# service, asks for admin rights, or starts itself again after a reboot.
+
+~ ticks : number = 0
+
+* ticks < 1000000 {
+    ticks = ticks + 1
+    > "still running: line " + tojson(ticks)
+    @wait 10
+}

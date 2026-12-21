@@ -1,0 +1,8 @@
+# Do something every so often, until Ctrl+C.
+
+~ ticks : number = 0
+
+@every 5 seconds {
+    ticks = ticks + 1
+    > "that is " + tojson(ticks) + " times"
+}

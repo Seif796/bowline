@@ -1,0 +1,9 @@
+# When a file changes, do something.
+# It writes the file first, so there is something to compare against, then
+# watches it: change notes.txt while this runs and the line below prints.
+
+@write "notes.txt" "the first line"
+
+@watch file "notes.txt" as change {
+    > "notes.txt changed: " + tojson(at(change, "size")) + " bytes now"
+}

@@ -1,0 +1,27 @@
+# A Telegram bot, written in Bowline, that survives a bad message.
+#
+# 1. In Telegram, open @BotFather and send /newbot. It gives you a token.
+# 2. Put that token in a file called tg.key next to this program: one line,
+#    nothing else.
+# 3. Run it: start.bat bot.bow
+#    Or leave it running with no window: start.bat --background bot.bow
+# 4. Send the bot a message. It answers. Send it "boom" and it says what went
+#    wrong, then answers the next message: one bad message does not end the bot.
+
+~ key : secret = @secret "tg.key"
+~ bot : connector = telegram(key)
+
+@watch telegram bot as message {
+    @try {
+        ~ words : text = at(message, "text")
+        > at(message, "from") + " said: " + words
+        ? words == "boom" {
+            ~ nothing : number = 1 / 0
+        }
+        @answer bot message "you said: " + words
+    }
+    if it fails as problem {
+        > "that message went wrong: " + at(problem, "message")
+        > "on line " + tojson(at(problem, "line"))
+    }
+}

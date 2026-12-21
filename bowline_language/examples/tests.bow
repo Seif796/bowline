@@ -1,0 +1,26 @@
+# Bowline can test itself.
+# A test is a command whose name starts with "test", takes nothing, and gives
+# back true or false. @test runs them all, one line each, and stops with a
+# sentence if any failed, so the shell sees a non-zero exit.
+#
+# A test that fails prints like this, and the program stops with a non-zero exit:
+#   FAIL  test_that_fails  it gave back false
+#   1 of 2 tests failed.
+
+^ double(n : number) : number {
+    < n * 2
+}
+
+^ test_double() : truth {
+    < double(2) == 4
+}
+
+^ test_double_zero() : truth {
+    < double(0) == 0
+}
+
+^ test_double_negative() : truth {
+    < double(-3) == -6
+}
+
+@test

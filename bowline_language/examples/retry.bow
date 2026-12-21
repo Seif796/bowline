@@ -1,0 +1,8 @@
+# Trying again, when trying again is the right thing.
+# Only a failure to reach something is retried: a mistake in the program is
+# not, and Bowline says so instead of trying it three times.
+
+@retry 3 times waiting 2 {
+    ~ answer : map = @get "https://example.com"
+    > "it answered " + tojson(at(answer, "status"))
+}

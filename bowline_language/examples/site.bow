@@ -1,0 +1,30 @@
+# site.bow - build a small website, then serve it.
+#
+# Run it from the folder you want the page in:
+#     bowline site.bow
+# or open it in VS Code and press Run.
+#
+# Bowline asks before it writes each file, because writing changes your computer.
+# Say y twice. Then open http://localhost:8080 in a browser.
+# Ctrl+C in the terminal stops the server (in VS Code, the stop button does).
+
+# The words on the page, kept in variables so they are easy to change.
+~ title : text = "Made with Bowline"
+~ heading : text = "Hello from Bowline"
+~ line : text = "This page was written by a Bowline program, and served by the same program."
+
+# The page itself. \" is a quote inside text, \n is a new line, \\ is a
+# backslash, and + joins text together.
+~ page : text = "<!doctype html>\n<html lang=\"en\">\n<head>\n  <meta charset=\"utf-8\">\n  <title>" + title + "</title>\n  <link rel=\"stylesheet\" href=\"style.css\">\n</head>\n<body>\n  <h1>" + heading + "</h1>\n  <p>" + line + "</p>\n  <p>Try editing site.bow and running it again.</p>\n</body>\n</html>"
+
+@write "index.html" page
+
+~ style : text = "body { font-family: Georgia, serif; margin: 3rem; color: #1b1b1b; }\nh1 { color: #0b6b4f; }\np { max-width: 34rem; line-height: 1.6; }"
+
+@write "style.css" style
+
+> "wrote index.html and style.css"
+
+# Serve this folder at http://localhost:8080 and keep running.
+# Only this computer can reach it, and only files in this folder are served.
+@serve 8080 "."

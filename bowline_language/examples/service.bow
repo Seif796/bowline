@@ -1,0 +1,9 @@
+# Any service that answers over HTTP, with a token.
+# Put the token in a file called api.key next to this program.
+
+~ key : secret = @secret "api.key"
+~ api : connector = service("https://api.github.com", key)
+
+~ me : map = @get api "/user"
+> "status " + tojson(at(me, "status"))
+> at(at(me, "json"), "login")

@@ -1,0 +1,30 @@
+# control.bow - Bowline can touch the computer, and it asks before it does.
+# Run it from the folder that has bowline.py:
+#   bowline control.bow
+
+# 1. Write a file. Bowline shows the name and the text first, then asks.
+@write "control-note.txt" "Bowline wrote this file by itself."
+
+# 2. Read it back and show it.
+~ note : text = @read "control-note.txt"
+> note
+
+# 3. Run one harmless command and show what it says.
+@run "echo hello from your computer"
+
+# 4. Open the file with its default app.
+#    On Windows you can also start a program: @open "notepad"
+@open "control-note.txt"
+
+# 5. Wait two seconds, then finish.
+@wait 2
+
+# 6. A decision, so the file does one thing or the other.
+~ seconds : number = 2
+? seconds > 1 {
+  > "that was a real pause"
+}
+! {
+  > "that was too quick to notice"
+}
+> "done"

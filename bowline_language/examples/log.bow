@@ -1,0 +1,6 @@
+# A line in a file with the time in front of it, so a program that runs with no
+# window still leaves a trail somebody can read afterwards.
+
+@log "bot.log" "the program started"
+@log "bot.log" "and it is about to do something"
+> "two lines are now in bot.log, with the time in front of each"

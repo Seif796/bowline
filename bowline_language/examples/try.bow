@@ -1,0 +1,17 @@
+# A mistake does not have to stop the program.
+# @try runs its lines; if one of them fails, the block under
+# "if it fails as problem" runs instead, with the mistake in hand.
+
+@try {
+    ~ n : number = 10 / 0
+    > "this line is never reached"
+}
+if it fails as problem {
+    > "that did not work: " + at(problem, "message")
+    > "on line " + tojson(at(problem, "line"))
+}
+
+> "the program is still running"
+
+# The branch is not optional: a @try with no "if it fails" is refused, so a
+# mistake is never swallowed without a word about it.

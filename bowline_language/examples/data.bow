@@ -1,0 +1,52 @@
+# data.bow - a list, a map, and JSON.
+#
+# Run it from the folder you want the file in:  bowline data.bow
+# Bowline asks before it writes the file, so answer y.
+
+# A list is in order, and it asks for things with a number. Positions start at 0.
+~ notes : list = list("milk", "bread")
+> count(notes)
+> at(notes, 0)
+
+# add, put and drop give back a NEW list. Nothing is changed in place, so a
+# value you are already holding can never change behind your back.
+~ longer : list = add(notes, "eggs")
+> notes
+> longer
+> put(notes, 1, "tea")
+> drop(notes, 0)
+
+# A map asks for things with text.
+~ person : map = map("name", "Sofa", "city", "Giza")
+> at(person, "city")
+> has(person, "name")
+
+# A list or a map shows as its JSON, and tojson is that same text.
+> tojson(person)
+
+# JSON back into a value. Numbers stay exact: 0.1 is still 0.1.
+~ back : map = fromjson("{\"total\": 0.1, \"items\": [1, 2.5]}")
+> at(back, "total")
+> at(at(back, "items"), 1)
+
+# Walking through a list: % gives you each thing, and where it is if you ask.
+% position, note in notes {
+  > tojson(position) + ": " + note
+}
+
+# Walking through a map: the key first, then the value.
+% key, value in person {
+  > key + " is " + value
+}
+
+# A file of lines, read back as a list of lines.
+@write "shopping.txt" "milk\nbread\neggs"
+~ lines : list = @lines "shopping.txt"
+> lines
+> count(lines)
+
+# A map of maps is how JSON usually arrives, so at works on the way in.
+~ data : map = fromjson("{\"user\": {\"name\": \"Mona\", \"tags\": [\"a\", \"b\"]}}")
+~ user : map = at(data, "user")
+> at(user, "name")
+> at(at(user, "tags"), 0)

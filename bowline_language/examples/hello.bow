@@ -1,0 +1,51 @@
+# hello.bow - your first Bowline program.
+# One statement per line. A # makes the rest of the line a comment.
+
+~ name : text = "Sofa"
+~ greeting : text = "hello " + name
+> greeting
+
+~ width : number = 4
+~ height : number = 3
+~ area : number = width * height
+> area
+
+> width * height + 1
+> (width + height) * 2
+
+~ half : number = 1 / 2
+> half
+
+> "Bowline says: careful is faster than sorry."
+
+# A decision. The condition goes after ?, and the block is the lines between
+# { and }. The ! block runs when the condition was false.
+? area > 10 {
+  > "that is a big rectangle"
+}
+! {
+  > "that is a small rectangle"
+}
+
+# A repeat: the block runs this many times. 0 times is allowed, and runs nothing.
+* 2 {
+  > "again"
+}
+
+# The same * repeats while something is true when a condition follows it
+# instead of a number. The condition is asked again before every pass, so the
+# block has to change what it looks at, or the loop would never end.
+~ steps : number = 3
+* steps > 0 {
+  > "countdown " + tojson(steps)
+  steps = steps - 1
+}
+
+# A command: what it takes in, and the type of what it gives back with <.
+^ bigger(n : number) : number {
+  < n + 1
+}
+> bigger(area)
+
+# Text can hold a quote, a new line and a backslash with \" \n \\
+> "she said \"careful\""

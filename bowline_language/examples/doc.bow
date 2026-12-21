@@ -1,0 +1,15 @@
+# A command can say what it is for, and Bowline can tell you.
+
+^ double(n : number) : number {
+    < n * 2
+}
+
+^ triple(n : number) : number {
+    < n * 3
+}
+
+@doc double "doubles a number"
+@doc triple "triples a number"
+
+@doc double          # says what double is for
+@doc                 # lists every command, with its doc

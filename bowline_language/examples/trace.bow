@@ -1,0 +1,16 @@
+# A readable trace of the commands the lines under it call:
+# one line going in with the values, one coming out with the answer,
+# indented by how deep the call is.
+
+^ double(n : number) : number {
+    < n * 2
+}
+
+^ quad(n : number) : number {
+    < double(double(n))
+}
+
+@trace {
+    > quad(3)
+    > double(5)
+}

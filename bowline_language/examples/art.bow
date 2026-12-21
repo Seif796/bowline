@@ -1,0 +1,8 @@
+# art.bow: a page that moves. Run it without questions to see it.
+~ halo : map = map("kind", "ring", "x", 500, "y", 420, "size", 470, "color", "#e76f51")
+~ sun : map = map("kind", "circle", "x", 500, "y", 420, "size", 340, "color", "#ffb703", "pulse", true)
+~ gem : map = map("kind", "square", "x", 500, "y", 420, "size", 210, "color", "#023047", "spin", 30)
+~ spark : map = map("kind", "triangle", "x", 800, "y", 720, "size", 130, "color", "#8ecae6", "spin", -45)
+~ dot : map = map("kind", "circle", "x", 200, "y", 720, "size", 80, "color", "#e76f51", "pulse", true)
+~ title : map = map("kind", "text", "x", 500, "y", 915, "size", 54, "color", "#f1faee", "label", "Bowline 4.4")
+@canvas "art.html" list(halo, sun, gem, spark, dot, title)

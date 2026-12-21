@@ -1,0 +1,21 @@
+# A queue that keeps what it is given.
+#
+# Run this file once to put three things in the queue, then run it again with
+# the worker uncommented (or run the worker on its own) to work through them.
+#
+# What happens to an item:
+#   - the block under "as job" works on it, oldest first, one at a time
+#   - when the block finishes, the item moves to jobs/done/
+#   - when the block fails, the item moves to jobs/failed/ with a .error.txt
+#     beside it, and the queue carries on with the next one
+#   - if the program dies while working on an item, the item is still in the
+#     queue and runs again next time, so make the work safe to repeat
+
+@queue "jobs" add "first thing"
+@queue "jobs" add "second thing"
+@queue "jobs" add "third thing"
+> "three things queued in jobs/"
+
+# @queue "jobs" as job {
+#     > "working on: " + at(job, "text")
+# }

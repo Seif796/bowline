@@ -1,0 +1,15 @@
+# A parameter can say what to use when it is not given.
+# Once one parameter has a default, every parameter after it needs one too,
+# and the call can leave those off from the right.
+
+^ greet(who : text, greeting : text = "hello", times : number = 1) : text {
+    ~ out : text = ""
+    * times {
+        out = out + greeting + " " + who + ". "
+    }
+    < out
+}
+
+> greet("Seif")
+> greet("Seif", "good morning")
+> greet("Seif", "hello", 3)
