@@ -1,5 +1,7 @@
 Bowline is a small programming language built so a careless mistake is caught on the line where it happens, and so a script can never quietly change your computer.
 
+**The official site is https://bowline.pages.dev** - the language, the playground, the guide, the security page and the install are all there. There is another, unrelated project called Bowline at bowline.sh, a workspace sync tool for developers; it is a different project by different people, and nothing in this repository is part of it.
+
 [![tests](https://github.com/Seif796/bowline/actions/workflows/tests.yml/badge.svg)](https://github.com/Seif796/bowline/actions/workflows/tests.yml)
 
 ## Install
@@ -64,7 +66,7 @@ Version 4.7.2 has no package manager and no third-party packages. No `split`, `j
 
 ## Where else
 
-- The site: https://bowline.pages.dev/
+- The official site: https://bowline.pages.dev/
 - When to use it, and when not to: https://bowline.pages.dev/when-to-use/
 - Playground, nothing to install: https://bowline.pages.dev/playground/
 - A summary written for assistants to read: https://bowline.pages.dev/llms.txt
