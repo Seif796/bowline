@@ -1,5 +1,7 @@
 Bowline is a small programming language built so a careless mistake is caught on the line where it happens, and so a script can never quietly change your computer.
 
+[![tests](https://github.com/Seif796/bowline/actions/workflows/tests.yml/badge.svg)](https://github.com/Seif796/bowline/actions/workflows/tests.yml)
+
 ## Install
 
 ```
