@@ -7,18 +7,26 @@
 #    Or leave it running with no window: start.bat --background bot.bow
 # 4. Send the bot a message. It answers. Send it "boom" and it says what went
 #    wrong, then answers the next message: one bad message does not end the bot.
+#
+# A message with no text at all (a photo, a sticker, someone joining) is skipped:
+# Telegram refuses an empty message, so the bot says nothing back.
 
 ~ key : secret = @secret "tg.key"
 ~ bot : connector = telegram(key)
 
 @watch telegram bot as message {
     @try {
-        ~ words : text = at(message, "text")
-        > at(message, "from") + " said: " + words
-        ? words == "boom" {
-            ~ nothing : number = 1 / 0
+        ~ words : text = trim(at(message, "text"))
+        ? words == "" {
+            > "that message had no text, so there is nothing to answer."
         }
-        @answer bot message "you said: " + words
+        ! {
+            > at(message, "from") + " said: " + words
+            ? words == "boom" {
+                ~ nothing : number = 1 / 0
+            }
+            @answer bot message "you said: " + words
+        }
     }
     if it fails as problem {
         > "that message went wrong: " + at(problem, "message")
