@@ -103,7 +103,8 @@ If `setx` refuses because the `PATH` is very long, use `python -m bowline_langua
 - **Every value has a type you write down**, as in `~ width : number = 4`. Put text into a number variable and the run stops on that line with a sentence that says what to change.
 - **Numbers are exact decimals, never floating point.** `0.1 + 0.2` is `0.3`, and `1 / 3` is refused rather than rounded: *line 7: 1 / 3 doesn't come out exactly; it goes on forever. Bowline won't round it for you.*
 - **Lists and maps never change in place.** `add`, `put` and `drop` give back a new one, so a value two names hold can never change behind your back.
-- **Anything that touches the computer is a sigil with a name**: `@write`, `@read`, `@lines`, `@get`, `@post`, `@run`, `@serve`, `@every`, `@watch`, `@retry`, `@test`, and `@laptop ... @laptopstop` for the laptop's own shell. With `--ask`, the program prints exactly what it is about to do and waits for a `y`, and a `.bow` file cannot switch the questions off for itself.
+- **Anything that touches the computer is a sigil with a name**: `@write`, `@read`, `@lines`, `@get`, `@post`, `@run`, `@serve`, `@every`, `@watch`, `@retry`, `@test`, and `@laptop ... @laptopstop` for the laptop's own shell.
+- **Text can be cut up and put back together**: `split` cuts it at a separator, `join` puts a list of text back together, and `trim` takes the spaces off both ends, so a program can read a line a person typed and act on the first word of it. With `--ask`, the program prints exactly what it is about to do and waits for a `y`, and a `.bow` file cannot switch the questions off for itself.
 - **Three ways to run it**: the Python package, the VS Code extension, and the playground in a browser tab.
 
 ## When to use it, and when not to
@@ -116,7 +117,7 @@ The long version, with real programs and their real output, is at **https://bowl
 
 ## What it does not have yet
 
-Version 4.8.1 has no package manager and no third-party packages. No `split`, `join`, `replace`, `trim`, `upper` or `lower`. No `typeof`. JSON `null` is refused, not invented. No response headers, no route with a name in its path such as `/notes/:id`. Requests are handled one at a time. A command cannot change a variable outside it. A line in an `@laptop` block is one command: a shell construct that needs several lines has to be one line, or a script file that the line runs.
+Version 4.9.0 has no package manager and no third-party packages. No `replace`, `upper` or `lower`. No `typeof`. JSON `null` is refused, not invented. No response headers, no route with a name in its path such as `/notes/:id`. Requests are handled one at a time. A command cannot change a variable outside it. A line in an `@laptop` block is one command: a shell construct that needs several lines has to be one line, or a script file that the line runs.
 
 ## Where else
 
@@ -127,9 +128,37 @@ Version 4.8.1 has no package manager and no third-party packages. No `split`, `j
 - PyPI: https://pypi.org/project/bowline-language/
 - The VS Code extension: https://marketplace.visualstudio.com/items?itemName=Da7e.sofa-knot
 
+## A Telegram bot, in one file
+
+The network was already there: `@secret` reads the token from a file, `telegram(key)` is the bot, `@listen` (or `@watch telegram`) waits for messages, and `@answer` replies. Nothing about the token is ever printed, and a refused call says what Telegram said, not the token.
+
+1. In Telegram, open **@BotFather**, send `/newbot`, and keep the token it gives you.
+2. Put the token in a file called `tg.key` next to the program: one line, nothing else.
+3. Run the program: `bowline bot.bow`. Leave it running with no window: `bowline --background bot.bow`.
+4. Send the bot a message. It answers.
+
+```
+~ key : secret = @secret "tg.key"
+~ bot : connector = telegram(key)
+
+@watch telegram bot as message {
+  ~ said : text = at(message, "text")
+  @answer bot message "you said: " + said
+}
+```
+
+`examples/bot.bow` is the same bot with `@try` around the body, so one bad message does not end it. To answer a command such as `/echo hello there`, cut the text up with `split` and put the rest back together with `join`:
+
+```
+~ words : list = split(trim(said), " ")
+? at(words, 0) == "/echo" {
+  @answer bot message join(drop(words, 0), " ")
+}
+```
+
 ## The examples
 
-`bowline_language/examples/` holds 24 small programs: `hello.bow` for the basics, `data.bow` for lists, maps and JSON, `control.bow` for files and commands, `site.bow` for a page and a server, `tests.bow` for `@test`, `laptop.bow` for `@laptop`, and others for `@every`, `@cron`, `@retry`, `@watch` and `@try`.
+`bowline_language/examples/` holds 25 small programs: `hello.bow` for the basics, `data.bow` for lists, maps and JSON, `text.bow` for `split`, `join` and `trim`, `control.bow` for files and commands, `bot.bow` for a Telegram bot, `site.bow` for a page and a server, `tests.bow` for `@test`, `laptop.bow` for `@laptop`, and others for `@every`, `@cron`, `@retry`, `@watch` and `@try`.
 
 ## License
 

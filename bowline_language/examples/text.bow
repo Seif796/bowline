@@ -1,0 +1,26 @@
+# text.bow - reading what a person typed.
+# split cuts text into a list, join puts a list of text back together, and trim
+# takes the spaces off both ends. A chat bot needs all three to answer a command.
+
+~ said : text = "  /echo hello there  "
+> said
+
+~ clean : text = trim(said)
+> clean
+
+~ words : list = split(clean, " ")
+> count(words)
+> at(words, 0)
+
+# The first word is the command, and the rest is what to say back.
+? at(words, 0) == "/echo" {
+  ~ rest : list = drop(words, 0)
+  > join(rest, " ")
+}
+
+# A comma works the same way, and so does any other piece of text.
+~ names : list = split("Sofa,Ada,Grace", ",")
+% name in names {
+  > "hello " + name
+}
+> join(names, " and ")

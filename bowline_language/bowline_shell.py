@@ -39,7 +39,7 @@ EXAMPLES = os.path.join(HERE, 'examples')
 # even on an install the account cannot write to.
 INBOX = bowline_laptop.default_inbox()
 RUN_FILE_NAME = '.bowline-run.bow'
-VERSION_FALLBACK = '4.8.1'
+VERSION_FALLBACK = '4.9.0'
 SHELL_BUILD = '6'
 
 # The two things bowline.py prints right before it waits for the keyboard.

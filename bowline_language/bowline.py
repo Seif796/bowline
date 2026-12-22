@@ -38,6 +38,9 @@
 #     notes = drop(notes, 0)         a new collection without one thing
 #     > count(notes)                 how many things are in it
 #     ? has(notes, "a") { ... }      whether it holds something
+#     ~ parts : list = split(text, " ")   text cut into a list at every separator
+#     ~ line : text = join(parts, " ")    a list of text put back together
+#     ~ clean : text = trim(text)        text with the spaces at either end taken off
 #     ~ word : text = tojson(notes)  a value written as JSON text
 #     ~ back : list = fromjson(word) JSON text read back as a value
 #     @laptop                       the lines under it run on the laptop, as written
@@ -119,7 +122,7 @@ except (ImportError, ValueError):
 
 # The version of the language. The shell reads the same number from
 # package.json, and the extension manifest carries it too.
-BOWLINE_VERSION = '4.8.1'
+BOWLINE_VERSION = '4.9.0'
 
 TYPES = ['text', 'number', 'truth', 'list', 'map', 'secret', 'connector']
 BUILTINS = ['run', 'write', 'read', 'lines', 'open', 'wait', 'serve', 'get', 'post', 'use', 'canvas',
@@ -138,7 +141,7 @@ LAPTOP_STOP = '@laptopstop'
 # like a call, and a name like "at" can't also be a variable or a command of
 # your own: one name, one meaning.
 BUILTIN_COMMANDS = ['list', 'map', 'at', 'put', 'add', 'count', 'has', 'drop',
-                    'tojson', 'fromjson', 'response',
+                    'tojson', 'fromjson', 'response', 'split', 'join', 'trim',
                     'telegram', 'discord', 'service']
 
 # Bowline keeps numbers exact. Decimals get this many digits before it refuses
@@ -2698,6 +2701,40 @@ def run_builtin(name, args, line):
         if isinstance(one, (list, dict, str)):
             return len(one)
         raise BowlineError(line, '"count" counts a list, a map or text, and ' + what_it_is(one) + '.')
+
+    if name == 'split':
+        want_arguments(name, args, 2, line)
+        whole = args[0]
+        cut = args[1]
+        if not isinstance(whole, str):
+            raise BowlineError(line, '"split" cuts text, and ' + what_it_is(whole) + '.')
+        if not isinstance(cut, str):
+            raise BowlineError(line, '"split" cuts at a piece of text, and ' + what_it_is(cut) + '.')
+        if cut == '':
+            raise BowlineError(line, '"split" needs something to cut at, and "" is nothing. Try " " or ",".')
+        return whole.split(cut)
+
+    if name == 'join':
+        want_arguments(name, args, 2, line)
+        items = args[0]
+        between = args[1]
+        if not isinstance(items, list):
+            raise BowlineError(line, '"join" puts a list of text together, and ' + what_it_is(items) + '.')
+        if not isinstance(between, str):
+            raise BowlineError(line, '"join" puts text between the things in the list, and ' +
+                            what_it_is(between) + '.')
+        for position in range(len(items)):
+            if not isinstance(items[position], str):
+                raise BowlineError(line, 'Everything in that list has to be text to join it, and ' +
+                                what_it_is(items[position]) + ' at position ' + str(position) + '.')
+        return between.join(items)
+
+    if name == 'trim':
+        want_arguments(name, args, 1, line)
+        whole = args[0]
+        if not isinstance(whole, str):
+            raise BowlineError(line, '"trim" takes text, and ' + what_it_is(whole) + '.')
+        return whole.strip()
 
     if name == 'has':
         want_arguments(name, args, 2, line)
@@ -5490,6 +5527,9 @@ A .bow file has one statement per line. A sigil starts each one:
   notes = add(notes, "c")
   > at(notes, 0)
   ~ person : map = map("name", "Sofa")
+  ~ parts : list = split("one two three", " ")
+  > join(parts, "-")
+  > trim("  padded  ")
   ~ word : text = tojson(person)
   ~ back : map = fromjson(word)
   % note in notes {

@@ -6,6 +6,17 @@ were never published and are not listed. Dates are the PyPI upload dates, and
 every line below is read from the release notes that shipped with that
 version.
 
+## 4.9.0 - 23 December 2026
+
+- **`split`, `join` and `trim`.** `split(text, separator)` cuts text into a list
+  at every separator, `join(list, separator)` puts a list of text back together
+  with the separator in between, and `trim(text)` takes the spaces, tabs and
+  line endings off both ends. Together they are what a program needs to read a
+  line a person typed and act on the first word of it, which is what a chat bot
+  needs to answer a command.
+- `split` refuses an empty separator, `join` refuses a list that holds anything
+  but text, and each mistake names the line and says what to change.
+
 ## 4.8.1 - 23 December 2026
 
 - **The Bowline app is the only thing that runs an `@laptop` line.** The

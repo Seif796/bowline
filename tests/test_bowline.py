@@ -17,13 +17,13 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 EXAMPLES = os.path.join(ROOT, 'bowline_language', 'examples')
 
 
-def run_program(source, args=None, answer=None, workdir=None):
+def run_program(source, args=None, answer=None, workdir=None, env=None):
     """Write the program to a folder, run it, and give back the finished run."""
     workdir = workdir or tempfile.mkdtemp()
     path = os.path.join(workdir, 'program.bow')
     with open(path, 'w', encoding='utf-8') as handle:
         handle.write(source)
-    env = dict(os.environ)
+    env = dict(env or os.environ)
     env['PYTHONPATH'] = ROOT + os.pathsep + env.get('PYTHONPATH', '')
     return subprocess.run(
         [sys.executable, '-m', 'bowline_language.cli'] + list(args or []) + [path],
@@ -104,6 +104,155 @@ class TheLanguage(unittest.TestCase):
             'running it can, with --ask in the terminal, or :ask in the '
             'shell.\n',
         )
+
+
+class CuttingText(unittest.TestCase):
+    """split, join and trim: the three commands that read what a person typed."""
+
+    def test_split_cuts_text_into_a_list(self):
+        finished = run_program('~ parts : list = split("one two three", " ")\n'
+                               '> count(parts)\n'
+                               '> at(parts, 2)\n')
+        self.assertEqual(finished.returncode, 0, finished.stderr)
+        self.assertEqual(finished.stdout, '3\nthree\n')
+
+    def test_join_puts_text_back_together(self):
+        finished = run_program('~ parts : list = list("one", "two")\n'
+                               '> join(parts, "-")\n')
+        self.assertEqual(finished.returncode, 0, finished.stderr)
+        self.assertEqual(finished.stdout, 'one-two\n')
+
+    def test_trim_takes_the_spaces_off_both_ends(self):
+        finished = run_program('> trim("  padded  ")\n')
+        self.assertEqual(finished.returncode, 0, finished.stderr)
+        self.assertEqual(finished.stdout, 'padded\n')
+
+    def test_split_needs_something_to_cut_at(self):
+        finished = run_program('> split("abc", "")\n')
+        self.assertEqual(finished.returncode, 1)
+        self.assertEqual(finished.stderr,
+                         'line 1: "split" needs something to cut at, and "" is nothing. '
+                         'Try " " or ",".\n')
+
+    def test_split_cuts_text_not_a_number(self):
+        finished = run_program('> split(5, " ")\n')
+        self.assertEqual(finished.returncode, 1)
+        self.assertEqual(finished.stderr, 'line 1: "split" cuts text, and 5 is a number.\n')
+
+    def test_join_needs_text_in_the_list(self):
+        finished = run_program('> join(list("a", 2), ",")\n')
+        self.assertEqual(finished.returncode, 1)
+        self.assertEqual(finished.stderr,
+                         'line 1: Everything in that list has to be text to join it, and 2 is a '
+                         'number at position 1.\n')
+
+    def test_trim_takes_text(self):
+        finished = run_program('> trim(5)\n')
+        self.assertEqual(finished.returncode, 1)
+        self.assertEqual(finished.stderr, 'line 1: "trim" takes text, and 5 is a number.\n')
+
+    def test_a_bot_reads_the_command_it_was_sent(self):
+        # The shape a Telegram bot needs: cut "/echo hello there" into its
+        # words, drop the first one, and put the rest back together.
+        finished = run_program('~ said : text = trim("  /echo hello there  ")\n'
+                               '~ words : list = split(said, " ")\n'
+                               '> at(words, 0)\n'
+                               '> join(drop(words, 0), " ")\n')
+        self.assertEqual(finished.returncode, 0, finished.stderr)
+        self.assertEqual(finished.stdout, '/echo\nhello there\n')
+
+
+class ATelegramBot(unittest.TestCase):
+    """The network the language already has, end to end, against a stand-in server."""
+
+    def setUp(self):
+        import json
+        import threading
+        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+        self.sent = []
+        self.polls = 0
+        self.refuse = None
+        outer = self
+
+        class Handler(BaseHTTPRequestHandler):
+            def log_message(self, *pieces):
+                pass
+
+            def do_POST(self):
+                length = int(self.headers.get('content-length') or 0)
+                body = self.rfile.read(length).decode('utf-8', 'replace')
+                if outer.refuse is not None:
+                    reply = outer.refuse
+                elif self.path.endswith('/getUpdates'):
+                    outer.polls += 1
+                    if outer.polls == 1:
+                        result = [{'update_id': 7, 'message': {
+                            'message_id': 1, 'chat': {'id': 42},
+                            'from': {'username': 'seif'}, 'text': 'hi'}}]
+                    else:
+                        result = []
+                    reply = {'ok': True, 'result': result}
+                elif self.path.endswith('/sendMessage'):
+                    outer.sent.append(json.loads(body))
+                    reply = {'ok': True, 'result': {'message_id': 11, 'chat': {'id': 42}, 'text': 'x'}}
+                else:
+                    reply = {'ok': False, 'error_code': 404, 'description': 'Not Found'}
+                data = json.dumps(reply).encode()
+                self.send_response(200)
+                self.send_header('content-type', 'application/json')
+                self.send_header('content-length', str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+
+        self.server = ThreadingHTTPServer(('127.0.0.1', 0), Handler)
+        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+        self.thread.start()
+        self.address = 'http://127.0.0.1:' + str(self.server.server_address[1])
+
+    def tearDown(self):
+        self.server.shutdown()
+        self.server.server_close()
+
+    def test_an_echo_bot_reads_and_answers_a_message(self):
+        folder = tempfile.mkdtemp()
+        with open(os.path.join(folder, 'tg.key'), 'w', encoding='utf-8') as handle:
+            handle.write('TESTTOKEN\n')
+        finished = run_program(
+            '~ key : secret = @secret "tg.key"\n'
+            '~ bot : connector = telegram(key)\n'
+            '~ polls : number = 0\n'
+            '* polls < 2 {\n'
+            '  ~ messages : list = @listen bot\n'
+            '  % message in messages {\n'
+            '    ~ said : text = at(message, "text")\n'
+            '    @answer bot message "you said: " + said\n'
+            '  }\n'
+            '  polls = polls + 1\n'
+            '}\n',
+            workdir=folder,
+            env={'BOWLINE_TELEGRAM_ADDRESS': self.address},
+        )
+        self.assertEqual(finished.returncode, 0, finished.stderr)
+        self.assertEqual(self.sent, [{'chat_id': 42, 'text': 'you said: hi'}])
+        self.assertNotIn('TESTTOKEN', finished.stdout + finished.stderr)
+
+    def test_a_refusal_from_telegram_names_the_token_file_and_not_the_token(self):
+        self.refuse = {'ok': False, 'error_code': 401, 'description': 'Unauthorized'}
+        folder = tempfile.mkdtemp()
+        with open(os.path.join(folder, 'tg.key'), 'w', encoding='utf-8') as handle:
+            handle.write('BADTOKEN\n')
+        finished = run_program(
+            '~ key : secret = @secret "tg.key"\n'
+            '~ bot : connector = telegram(key)\n'
+            '~ messages : list = @listen bot\n',
+            workdir=folder,
+            env={'BOWLINE_TELEGRAM_ADDRESS': self.address},
+        )
+        self.assertEqual(finished.returncode, 1)
+        self.assertEqual(finished.stderr,
+                         'line 3: Telegram said no (401): Unauthorized. The token in "tg.key" is the '
+                         'first thing to check, then that the bot has been started in a chat.\n')
+        self.assertNotIn('BADTOKEN', finished.stdout + finished.stderr)
 
 
 class TouchingTheComputer(unittest.TestCase):

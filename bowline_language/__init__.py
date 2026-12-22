@@ -24,7 +24,7 @@ import re
 
 from . import bowline as _bowline
 
-__version__ = "4.8.1"
+__version__ = "4.9.0"
 
 __all__ = ['run', 'run_file', 'run_result', 'run_file_result',
            'Result', 'BowlineError', '__version__']
