@@ -62,7 +62,7 @@ The long version, with real programs and their real output, is at **https://bowl
 
 ## What it does not have yet
 
-Version 4.7.2 has no package manager and no third-party packages. No `split`, `join`, `replace`, `trim`, `upper` or `lower`. No `typeof`. JSON `null` is refused, not invented. No response headers, no route with a name in its path such as `/notes/:id`. Requests are handled one at a time. A command cannot change a variable outside it.
+Version 4.7.3 has no package manager and no third-party packages. No `split`, `join`, `replace`, `trim`, `upper` or `lower`. No `typeof`. JSON `null` is refused, not invented. No response headers, no route with a name in its path such as `/notes/:id`. Requests are handled one at a time. A command cannot change a variable outside it.
 
 ## Where else
 

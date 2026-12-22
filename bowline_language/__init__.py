@@ -20,7 +20,7 @@ import re
 
 from . import bowline as _bowline
 
-__version__ = "4.7.2"
+__version__ = "4.7.3"
 
 __all__ = ['run', 'run_file', 'run_result', 'run_file_result',
            'Result', 'BowlineError', '__version__']

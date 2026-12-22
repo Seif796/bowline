@@ -6,6 +6,12 @@ were never published and are not listed. Dates are the PyPI upload dates, and
 every line below is read from the release notes that shipped with that
 version.
 
+## 4.7.3 - 22 December 2026
+
+- The description on the package page now says which site is the official one,
+  https://bowline.pages.dev, and that the unrelated project at bowline.sh is
+  not this one. The code is the same as 4.7.2.
+
 ## 4.7.2 - 22 December 2026
 
 - The package metadata now links out: Homepage, Source and Marketplace show on
