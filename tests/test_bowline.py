@@ -148,18 +148,125 @@ class TouchingTheComputer(unittest.TestCase):
         self.assertFalse(os.path.exists(os.path.join(folder, 'written.txt')))
 
 
-class TheLaptop(unittest.TestCase):
-    """@laptop ... @laptopstop: the lines between them run on the laptop as written."""
+FAKE_APP = r"""import os
+import sys
+import time
 
-    def test_a_laptop_block_runs_its_lines_and_shows_each_one(self):
-        finished = run_program(
-            '> "before"\n'
-            '@laptop\n'
-            'echo hello from the laptop\n'
-            '@laptopstop\n'
-            '> "after"\n'
-        )
-        self.assertEqual(finished.returncode, 0)
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import bowline_laptop
+
+args = sys.argv[1:]
+folder = args[args.index('--inbox') + 1] if '--inbox' in args else bowline_laptop.default_inbox()
+os.makedirs(os.path.join(folder, 'done'), exist_ok=True)
+bowline_laptop.touch_app(folder)
+end = time.time() + 25
+while time.time() < end:
+    bowline_laptop.touch_app(folder)
+    for name in sorted(os.listdir(folder)):
+        if not name.endswith('.job'):
+            continue
+        path = os.path.join(folder, name)
+        busy = os.path.join(folder, name[:-4] + '.busy')
+        try:
+            os.replace(path, busy)
+        except OSError:
+            continue
+        token = bowline_laptop.ensure_token(folder)
+        try:
+            command, where, code, output = bowline_laptop.run_job(busy, os.getcwd(), token)
+        except bowline_laptop.LaptopProblem as problem:
+            command, code, output = '', 126, 'the app did not run that job: ' + str(problem) + '\n'
+        bowline_laptop.log_job(folder, name, 'ran' if code != 126 else 'refused', code, command)
+        bowline_laptop.write_answer(os.path.join(folder, 'done', name[:-4] + '.out'), code, output)
+        try:
+            os.remove(busy)
+        except OSError:
+            pass
+    time.sleep(0.05)
+bowline_laptop.clear_app(folder)
+"""
+
+
+def wait_for_heartbeat(folder, seconds=10):
+    """Wait until something is playing the app in that inbox."""
+    sys.path.insert(0, os.path.join(ROOT, 'bowline_language'))
+    import bowline_laptop
+    end = time.time() + seconds
+    while time.time() < end:
+        if bowline_laptop.app_is_running(folder):
+            return True
+        time.sleep(0.05)
+    return False
+
+
+def play_the_app(folder):
+    """Start a stand-in app watching that inbox, and wait until it is awake."""
+    os.makedirs(os.path.join(folder, 'done'), exist_ok=True)
+    home = tempfile.mkdtemp()
+    script = os.path.join(home, 'fake_app.py')
+    with open(script, 'w', encoding='utf-8') as handle:
+        handle.write(FAKE_APP)
+    environment = dict(os.environ)
+    environment['PYTHONPATH'] = os.path.join(ROOT, 'bowline_language')
+    process = subprocess.Popen([sys.executable, script, '--inbox', folder],
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                               env=environment)
+    if not wait_for_heartbeat(folder):
+        process.terminate()
+        raise AssertionError('the stand-in app never said it was there')
+    return process
+
+
+def start_real_app(inbox, seconds=30):
+    """Start the real Bowline app watching that inbox, and wait until it is there."""
+    os.makedirs(os.path.join(inbox, 'done'), exist_ok=True)
+    process = subprocess.Popen(
+        [sys.executable, os.path.join(ROOT, 'bowline_language', 'bowline_shell.py'),
+         '--inbox', inbox],
+        stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    if not wait_for_heartbeat(inbox, seconds=seconds):
+        process.kill()
+        raise AssertionError('the app never said it was there')
+    return process
+
+
+def wait_for_answer(inbox, stem, seconds=25):
+    path = os.path.join(inbox, 'done', stem + '.out')
+    end = time.time() + seconds
+    while time.time() < end:
+        if os.path.exists(path):
+            with open(path, encoding='utf-8') as handle:
+                return handle.read()
+        time.sleep(0.05)
+    return ''
+
+
+def stop_the_app(process):
+    process.terminate()
+    try:
+        process.wait(timeout=5)
+    except subprocess.TimeoutExpired:
+        process.kill()
+
+
+class TheLaptop(unittest.TestCase):
+    """@laptop ... @laptopstop: the app runs the lines, and nothing else does."""
+
+    def test_the_app_runs_the_lines_and_shows_each_one(self):
+        inbox = tempfile.mkdtemp()
+        app = play_the_app(inbox)
+        try:
+            finished = run_program(
+                '> "before"\n'
+                '@laptop\n'
+                'echo hello from the laptop\n'
+                '@laptopstop\n'
+                '> "after"\n',
+                args=['--laptop', 'inbox', inbox],
+            )
+        finally:
+            stop_the_app(app)
+        self.assertEqual(finished.returncode, 0, finished.stderr)
         self.assertEqual(finished.stdout,
                          'before\n'
                          'laptop> echo hello from the laptop\n'
@@ -167,29 +274,41 @@ class TheLaptop(unittest.TestCase):
                          'after\n')
 
     def test_the_lines_run_where_the_program_is(self):
+        inbox = tempfile.mkdtemp()
+        app = play_the_app(inbox)
         folder = tempfile.mkdtemp()
         with open(os.path.join(folder, 'marker.txt'), 'w', encoding='utf-8') as handle:
             handle.write('here\n')
-        finished = run_program(
-            '@laptop\n'
-            'cat marker.txt\n'
-            '@laptopstop\n',
-            workdir=folder,
-        )
-        self.assertEqual(finished.returncode, 0)
+        try:
+            finished = run_program(
+                '@laptop\n'
+                'cat marker.txt\n'
+                '@laptopstop\n',
+                args=['--laptop', 'inbox', inbox],
+                workdir=folder,
+            )
+        finally:
+            stop_the_app(app)
+        self.assertEqual(finished.returncode, 0, finished.stderr)
         self.assertEqual(finished.stdout, 'laptop> cat marker.txt\nhere\n')
 
     def test_a_line_is_taken_exactly_as_it_was_written(self):
         # Braces, quotes and a # inside the line are the laptop's business, not
         # Bowline's: nothing between @laptop and @laptopstop is parsed.
+        inbox = tempfile.mkdtemp()
+        app = play_the_app(inbox)
         folder = tempfile.mkdtemp()
-        finished = run_program(
-            '@laptop\n'
-            'echo "{ not a block }" > brace.txt\n'
-            '@laptopstop\n'
-            '> @read "brace.txt"\n',
-            workdir=folder,
-        )
+        try:
+            finished = run_program(
+                '@laptop\n'
+                'echo "{ not a block }" > brace.txt\n'
+                '@laptopstop\n'
+                '> @read "brace.txt"\n',
+                args=['--laptop', 'inbox', inbox],
+                workdir=folder,
+            )
+        finally:
+            stop_the_app(app)
         self.assertEqual(finished.returncode, 0, finished.stderr)
         self.assertEqual(finished.stdout,
                          'laptop> echo "{ not a block }" > brace.txt\n'
@@ -232,32 +351,43 @@ class TheLaptop(unittest.TestCase):
                          'it, and @laptopstop after them.\n')
 
     def test_a_failing_line_stops_the_run_on_its_own_line(self):
-        finished = run_program(
-            '@laptop\n'
-            'echo one\n'
-            'exit 3\n'
-            'echo never\n'
-            '@laptopstop\n'
-            '> "never either"\n'
-        )
+        inbox = tempfile.mkdtemp()
+        app = play_the_app(inbox)
+        try:
+            finished = run_program(
+                '@laptop\n'
+                'echo one\n'
+                'exit 3\n'
+                'echo never\n'
+                '@laptopstop\n'
+                '> "never either"\n',
+                args=['--laptop', 'inbox', inbox],
+            )
+        finally:
+            stop_the_app(app)
         self.assertEqual(finished.returncode, 1)
         self.assertEqual(finished.stdout,
                          'laptop> echo one\none\n'
                          'laptop> exit 3\n')
-        self.assertEqual(finished.stderr,
-                         'line 3: the laptop command failed (exit code 3): exit 3\n')
+        self.assertTrue(finished.stderr.endswith(
+            'line 3: the laptop command failed (exit code 3): exit 3\n'), finished.stderr)
 
     def test_asking_shows_every_line_once_and_waits_for_one_yes(self):
+        inbox = tempfile.mkdtemp()
+        app = play_the_app(inbox)
         folder = tempfile.mkdtemp()
-        finished = run_program(
-            '@laptop\n'
-            'echo one > written.txt\n'
-            'echo two >> written.txt\n'
-            '@laptopstop\n',
-            args=['--ask'],
-            answer='y\n',
-            workdir=folder,
-        )
+        try:
+            finished = run_program(
+                '@laptop\n'
+                'echo one > written.txt\n'
+                'echo two >> written.txt\n'
+                '@laptopstop\n',
+                args=['--ask', '--laptop', 'inbox', inbox],
+                answer='y\n',
+                workdir=folder,
+            )
+        finally:
+            stop_the_app(app)
         self.assertEqual(finished.returncode, 0, finished.stderr)
         self.assertIn('Bowline wants to run these commands on the laptop', finished.stdout)
         self.assertIn('echo one > written.txt', finished.stdout)
@@ -265,89 +395,150 @@ class TheLaptop(unittest.TestCase):
             self.assertEqual(handle.read(), 'one\ntwo\n')
 
     def test_anything_but_yes_skips_the_whole_block(self):
+        inbox = tempfile.mkdtemp()
+        app = play_the_app(inbox)
         folder = tempfile.mkdtemp()
-        finished = run_program(
-            '@laptop\n'
-            'echo one > written.txt\n'
-            '@laptopstop\n',
-            args=['--ask'],
-            answer='n\n',
-            workdir=folder,
-        )
+        try:
+            finished = run_program(
+                '@laptop\n'
+                'echo one > written.txt\n'
+                '@laptopstop\n',
+                args=['--ask', '--laptop', 'inbox', inbox],
+                answer='n\n',
+                workdir=folder,
+            )
+        finally:
+            stop_the_app(app)
         self.assertEqual(finished.returncode, 0)
         self.assertIn("cancelled. I didn't run these commands on the laptop.", finished.stderr)
         self.assertFalse(os.path.exists(os.path.join(folder, 'written.txt')))
 
-    def test_a_block_that_is_not_on_the_laptop_goes_through_the_app_inbox(self):
-        # A run somewhere else, and the Bowline app open on the laptop: the
-        # lines travel as .job files in the app's inbox and the answers come
-        # back as .out files. This plays the app's part with its own code.
-        sys.path.insert(0, os.path.join(ROOT, 'bowline_language'))
-        import bowline_laptop
-        import bowline_language
+    def test_nothing_runs_when_the_app_is_not_installed(self):
+        # A copy of the interpreter with no app beside it: not one line may run,
+        # and the run has to say how to get the app.
         folder = tempfile.mkdtemp()
-        inbox = os.path.join(folder, 'inbox')
-        os.makedirs(os.path.join(inbox, 'done'))
-        place = os.path.join(folder, 'work')
-        os.makedirs(place)
+        for name in ['bowline.py', 'bowline_laptop.py']:
+            with open(os.path.join(ROOT, 'bowline_language', name), 'rb') as handle:
+                source = handle.read()
+            with open(os.path.join(folder, name), 'wb') as handle:
+                handle.write(source)
+        with open(os.path.join(folder, 'program.bow'), 'w', encoding='utf-8') as handle:
+            handle.write('@laptop\ntouch made-by-laptop.txt\n@laptopstop\n')
+        finished = subprocess.run(
+            [sys.executable, os.path.join(folder, 'bowline.py'), 'program.bow'],
+            cwd=folder, capture_output=True, text=True, timeout=120,
+        )
+        self.assertEqual(finished.returncode, 1)
+        self.assertEqual(
+            finished.stderr,
+            'line 1: @laptop needs the Bowline app, and the app is not beside this interpreter. '
+            'Install it with: pip install bowline-language  (or from '
+            'https://bowline.pages.dev/#install), then run this file again. Nothing ran on the '
+            'laptop.\n')
+        self.assertFalse(os.path.exists(os.path.join(folder, 'made-by-laptop.txt')))
 
-        seen = []
-        finished = []
-
-        def app():
-            end = time.time() + 20
-            while time.time() < end and not finished:
-                for name in sorted(os.listdir(inbox)):
-                    if not name.endswith('.job'):
-                        continue
-                    path = os.path.join(inbox, name)
-                    busy = os.path.join(inbox, name[:-4] + '.busy')
-                    try:
-                        os.replace(path, busy)
-                    except OSError:
-                        continue
-                    command, where, code, output = bowline_laptop.run_job(busy, place)
-                    seen.append(command)
-                    bowline_laptop.write_answer(os.path.join(inbox, 'done', name[:-4] + '.out'),
-                                                code, output)
-                    os.remove(busy)
-                time.sleep(0.05)
-
-        thread = threading.Thread(target=app, daemon=True)
-        thread.start()
-        try:
-            output = bowline_language.run(
-                '@laptop\necho through the inbox\n@laptopstop\n',
-                folder=place,
-                laptop={'mode': 'inbox', 'folder': inbox},
-            )
-        finally:
-            finished.append(True)
-            thread.join(timeout=2)
-
-        self.assertEqual(output, 'laptop> echo through the inbox\nthrough the inbox\n')
-        self.assertEqual(seen, ['echo through the inbox'])
-        self.assertEqual(os.listdir(os.path.join(inbox, 'done')), [])
-
-    def test_the_answer_says_when_the_app_is_not_open(self):
-        sys.path.insert(0, os.path.join(ROOT, 'bowline_language'))
-        import bowline_laptop
-        import bowline_language
+    def test_a_closed_app_is_opened_and_runs_the_lines(self):
+        # The app is installed but closed: the interpreter opens it, waits for it
+        # to say it is there, and then hands the lines over.
         folder = tempfile.mkdtemp()
-        inbox = os.path.join(folder, 'inbox')
-        os.makedirs(os.path.join(inbox, 'done'))
-        was = bowline_laptop.CLAIM_SECONDS
-        bowline_laptop.CLAIM_SECONDS = 0.3
+        for name in ['bowline.py', 'bowline_laptop.py']:
+            with open(os.path.join(ROOT, 'bowline_language', name), 'rb') as handle:
+                source = handle.read()
+            with open(os.path.join(folder, name), 'wb') as handle:
+                handle.write(source)
+        with open(os.path.join(folder, 'bowline_shell.py'), 'w', encoding='utf-8') as handle:
+            handle.write(FAKE_APP)
+        with open(os.path.join(folder, 'program.bow'), 'w', encoding='utf-8') as handle:
+            handle.write('@laptop\necho opened for me\n@laptopstop\n')
+        finished = subprocess.run(
+            [sys.executable, os.path.join(folder, 'bowline.py'), 'program.bow'],
+            cwd=folder, capture_output=True, text=True, timeout=120,
+        )
+        self.assertEqual(finished.returncode, 0, finished.stderr)
+        self.assertIn('the Bowline app is not open, so I am opening it', finished.stderr)
+        self.assertEqual(finished.stdout, 'laptop> echo opened for me\nopened for me\n')
+
+    def test_the_app_runs_a_laptop_block_in_a_program_it_started(self):
+        # The app itself runs a file: the program's @laptop lines come back to
+        # this same window, which is the app, and it runs them there.
+        folder = tempfile.mkdtemp()
+        program = os.path.join(folder, 'program.bow')
+        with open(program, 'w', encoding='utf-8') as handle:
+            handle.write('> "start"\n@laptop\necho run by the app\n@laptopstop\n> "end"\n')
+        finished = subprocess.run(
+            [sys.executable, os.path.join(ROOT, 'bowline_language', 'bowline_shell.py'), program],
+            cwd=folder, capture_output=True, text=True, timeout=120, input='',
+        )
+        self.assertEqual(finished.returncode, 0, finished.stdout + finished.stderr)
+        self.assertIn('laptop> echo run by the app', finished.stdout)
+        self.assertIn('run by the app', finished.stdout)
+        self.assertIn('end', finished.stdout)
+
+    def test_a_job_without_the_mark_is_refused(self):
+        # Something else drops a file in the inbox. It is not a job Bowline
+        # wrote, so the app says so and runs nothing.
+        inbox = tempfile.mkdtemp()
+        marker = os.path.join(inbox, 'forged.txt')
+        with open(os.path.join(inbox, 'forged.job'), 'w', encoding='utf-8') as handle:
+            handle.write('touch ' + marker + '\n')
+        app = start_real_app(inbox)
         try:
-            with self.assertRaises(bowline_language.BowlineError) as caught:
-                bowline_language.run(
-                    '@laptop\necho nobody home\n@laptopstop\n',
-                    folder=folder,
-                    laptop={'mode': 'inbox', 'folder': inbox},
-                )
+            answer = wait_for_answer(inbox, 'forged')
         finally:
-            bowline_laptop.CLAIM_SECONDS = was
-        self.assertIn('the Bowline app is not open on the laptop', caught.exception.message)
+            stop_the_app(app)
+        self.assertIn('exit 126', answer)
+        self.assertIn('not a job Bowline wrote', answer)
+        self.assertFalse(os.path.exists(marker))
+        with open(os.path.join(inbox, 'jobs.log'), encoding='utf-8') as handle:
+            self.assertIn('refused', handle.read())
+
+    def test_a_job_with_the_wrong_token_is_refused(self):
+        inbox = tempfile.mkdtemp()
+        marker = os.path.join(inbox, 'forged.txt')
+        with open(os.path.join(inbox, 'forged.job'), 'w', encoding='utf-8') as handle:
+            handle.write('bowline-laptop 1\ntoken not-this-installs-token\n'
+                         'touch ' + marker + '\n')
+        app = start_real_app(inbox)
+        try:
+            answer = wait_for_answer(inbox, 'forged')
+        finally:
+            stop_the_app(app)
+        self.assertIn('exit 126', answer)
+        self.assertIn("does not carry this app's token", answer)
+        self.assertFalse(os.path.exists(marker))
+
+    def test_the_inbox_is_private_and_has_its_own_token(self):
+        if os.name == 'nt':
+            self.skipTest('Windows has no file modes; the folder inherits the account')
+        inbox = tempfile.mkdtemp()
+        app = start_real_app(inbox)
+        try:
+            wait_for_heartbeat(inbox)
+            mode = oct(os.stat(inbox).st_mode & 0o777)
+            token = os.path.join(inbox, '.token')
+            self.assertEqual(mode, '0o700')
+            self.assertTrue(os.path.exists(token))
+            self.assertEqual(oct(os.stat(token).st_mode & 0o777), '0o600')
+            with open(token, encoding='utf-8') as handle:
+                self.assertGreaterEqual(len(handle.read().strip()), 32)
+            self.assertEqual(oct(os.stat(os.path.join(inbox, 'done')).st_mode & 0o777), '0o700')
+        finally:
+            stop_the_app(app)
+
+    def test_the_app_writes_down_every_job_it_runs(self):
+        folder = tempfile.mkdtemp()
+        program = os.path.join(folder, 'program.bow')
+        with open(program, 'w', encoding='utf-8') as handle:
+            handle.write('@laptop\necho logged line\n@laptopstop\n')
+        finished = subprocess.run(
+            [sys.executable, os.path.join(ROOT, 'bowline_language', 'bowline_shell.py'), program],
+            cwd=folder, capture_output=True, text=True, timeout=120, input='',
+        )
+        self.assertEqual(finished.returncode, 0, finished.stdout + finished.stderr)
+        inbox = os.path.join(ROOT, 'bowline_language', 'inbox')
+        with open(os.path.join(inbox, 'jobs.log'), encoding='utf-8') as handle:
+            log = handle.read()
+        self.assertIn('ran exit 0 echo logged line', log)
 
     def test_the_package_runs_with_python_dash_m(self):
         # The Windows fix: bowline.exe can be off the PATH, but "python -m

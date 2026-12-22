@@ -12,10 +12,10 @@
   bowline --version          print the version
   bowline help               the language help
 
-An @laptop block runs its lines on the laptop. When bowline is running on the
-laptop itself that is where they run, in the laptop's own shell. When it is
-running somewhere else, --laptop inbox <folder> hands each line to the Bowline
-app through the inbox the app already watches, and the app runs it.
+An @laptop block runs its lines on the laptop, and the Bowline app is what runs
+them: bowline hands each line to the app's inbox and the app runs it. If the app
+is closed, bowline opens it. If the app is not installed, the run stops and says
+how to get it, and nothing touches the laptop.
 """
 
 import os
@@ -60,7 +60,7 @@ def version_text():
             with open(os.path.join(HERE, 'VERSION'), 'r', encoding='utf-8') as handle:
                 return handle.read().strip()
         except OSError:
-            return '4.8.0'
+            return '4.8.1'
 
 
 def child_env():
@@ -81,11 +81,11 @@ def open_shell(ask=False):
 
 
 def laptop_arguments(laptop):
-    if not laptop:
+    # Which inbox the app is watching. There is no "run it here": the app is the
+    # only thing that runs a line on the laptop.
+    if not laptop or not laptop.get('folder'):
         return []
-    if laptop.get('mode') == 'inbox':
-        return ['--laptop', 'inbox', laptop.get('folder')]
-    return ['--laptop', 'here']
+    return ['--laptop', 'inbox', laptop.get('folder')]
 
 
 def run_file(path, ask, laptop=None):
@@ -113,23 +113,23 @@ def take_laptop(args):
             rest.append(argument)
             continue
         if position >= len(args):
-            sys.stdout.write('Bowline: --laptop takes "here" or "inbox FOLDER".\n')
+            sys.stdout.write('Bowline: --laptop takes "inbox FOLDER".\n')
             return None, None
         what = args[position].lower()
         position += 1
         if what == 'here':
-            laptop = {'mode': 'here'}
-        elif what == 'inbox':
+            sys.stdout.write('Bowline: --laptop here is gone. An @laptop block always runs through the '
+                             'Bowline app, which is the only thing that runs a command on the laptop.\n')
+            return None, None
+        if what == 'inbox':
             if position >= len(args):
                 sys.stdout.write('Bowline: --laptop inbox needs the folder the Bowline app watches, '
                                  'the one with a done folder inside it.\n')
                 return None, None
-            laptop = {'mode': 'inbox',
-                      'folder': os.path.abspath(os.path.expanduser(args[position]))}
+            laptop = {'folder': os.path.abspath(os.path.expanduser(args[position]))}
             position += 1
         else:
-            sys.stdout.write('Bowline: --laptop takes "here" or "inbox FOLDER", and "' + what +
-                             '" is neither.\n')
+            sys.stdout.write('Bowline: --laptop takes "inbox FOLDER", and "' + what + '" is not it.\n')
             return None, None
     return laptop, rest
 

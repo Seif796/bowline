@@ -119,7 +119,7 @@ except (ImportError, ValueError):
 
 # The version of the language. The shell reads the same number from
 # package.json, and the extension manifest carries it too.
-BOWLINE_VERSION = '4.8.0'
+BOWLINE_VERSION = '4.8.1'
 
 TYPES = ['text', 'number', 'truth', 'list', 'map', 'secret', 'connector']
 BUILTINS = ['run', 'write', 'read', 'lines', 'open', 'wait', 'serve', 'get', 'post', 'use', 'canvas',
@@ -3626,7 +3626,12 @@ def run_queue(header, node, state):
 #     Bowline parsing, no rewriting, no quoting on the way. @laptopstop gives the
 #     run back to Bowline, so the lines under it are Bowline again.
 #
-#     Two rules keep this from becoming a hole in the language:
+#     Three rules keep this from becoming a hole in the language:
+#       - the Bowline app is the only thing that runs a line on the laptop.
+#         Bowline the interpreter never runs one itself, not even on the machine
+#         it is running on: it hands the line to the app's inbox, the app runs
+#         it, and the answer comes back the same way. A closed app is opened; no
+#         app at all stops the run with a sentence that says how to get one.
 #       - it only happens inside a block. Nothing outside @laptop ... @laptopstop
 #         ever reaches the laptop, and the pair cannot be left open: a missing
 #         @laptopstop is a mistake that names the line of the @laptop.
@@ -3666,7 +3671,9 @@ def run_laptop_block(node, state):
         try:
             code = laptop.run(text, state, number, number)
         except laptop.LaptopProblem as problem:
-            raise BowlineError(number, str(problem))
+            # A problem with the app is a problem with the block, so the
+            # sentence points at the @laptop line, not at the command under it.
+            raise BowlineError(node['header_line'], str(problem))
         if code != 0:
             raise BowlineError(number, 'the laptop command failed (exit code ' + str(code) + '): ' + text)
 
@@ -5385,9 +5392,9 @@ def run_program(text, options):
         io.write_err("Bowline: asking is on, so I will stop before @run, @write, @canvas, @open, "
                      "@get, @post, @use, @listen, @answer, @watch and @laptop, and wait for a y.\n")
 
-    if (state['laptop'] or {}).get('mode') == 'inbox':
-        io.write_err('Bowline: an @laptop block goes to the laptop through the Bowline app, and '
-                     'its inbox is ' + str(state['laptop'].get('folder')) + '.\n')
+    if (state['laptop'] or {}).get('folder'):
+        io.write_err('Bowline: an @laptop block goes through the Bowline app, and its inbox is ' +
+                     str(state['laptop'].get('folder')) + '.\n')
 
     on_ready = options.get('on_ready')
     if on_ready:
@@ -5543,9 +5550,10 @@ JSON, and tojson and fromjson are the same text in both directions.
 A laptop block is not Bowline: every line between @laptop and @laptopstop is a
 command for the laptop, run exactly as it was written, in the laptop's own
 shell, and a line that fails stops the run on its own line. Nothing outside the
-block ever reaches the laptop. When Bowline itself is running on the laptop, the
-commands run there directly; when it is running somewhere else, --laptop inbox
-<folder> sends them through the Bowline app's inbox and the app runs them.
+block ever reaches the laptop, and nothing reaches it without the Bowline app:
+the interpreter hands each line to the app, the app runs it, and the answer
+comes back. If the app is closed it is opened; if it is not installed the run
+stops and says how to get it.
 
 Rules: a name must be declared with ~ before you use it, a declaration needs a
 type, types never mix, text joins only with text, numbers add only to numbers,
@@ -5671,18 +5679,20 @@ def main(argv):
 
     for arg in args:
         if pending == 1:
-            # what --laptop said: here, or inbox and then the folder
+            # --laptop says which inbox the app is watching. It is never "run it
+            # here": the app is the only thing that runs a line on the laptop.
             if arg.lower() == 'here':
-                laptop_way = {'mode': 'here'}
-                pending = 0
-                continue
+                sys.stderr.write('Bowline: --laptop here is gone. An @laptop block always runs through '
+                                 'the Bowline app, which is the only thing that runs a command on the '
+                                 'laptop.\n')
+                return 2
             if arg.lower() == 'inbox':
                 pending = 2
                 continue
-            sys.stderr.write('Bowline: --laptop takes "here" or "inbox FOLDER".\n')
+            sys.stderr.write('Bowline: --laptop takes "inbox FOLDER".\n')
             return 2
         if pending == 2:
-            laptop_way = {'mode': 'inbox', 'folder': os.path.abspath(os.path.expanduser(arg))}
+            laptop_way = {'folder': os.path.abspath(os.path.expanduser(arg))}
             pending = 0
             continue
         if arg == '--laptop':
@@ -5705,7 +5715,7 @@ def main(argv):
             return 2
 
     if pending:
-        sys.stderr.write('Bowline: --laptop needs a word after it: "here" or "inbox FOLDER".\n')
+        sys.stderr.write('Bowline: --laptop needs a word after it: "inbox FOLDER".\n')
         return 2
 
     if file_path is None:

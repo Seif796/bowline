@@ -9,9 +9,9 @@ and a small API for running Bowline from Python:
 
     print(bowline_language.run_file('bot.bow'))
 
-A program with an @laptop block runs those lines on the laptop. Pass
-laptop={'mode': 'inbox', 'folder': path} to send them through the Bowline app's
-inbox instead of running them here.
+A program with an @laptop block has its lines run by the Bowline app, which is
+the only thing that runs a command on the laptop. Pass laptop={'folder': path}
+to point at an app watching a folder other than its own inbox.
 
 A program that stops with a mistake raises bowline_language.BowlineError, which
 carries the sentence Bowline printed and the line it happened on. Use
@@ -24,7 +24,7 @@ import re
 
 from . import bowline as _bowline
 
-__version__ = "4.8.0"
+__version__ = "4.8.1"
 
 __all__ = ['run', 'run_file', 'run_result', 'run_file_result',
            'Result', 'BowlineError', '__version__']
@@ -108,9 +108,8 @@ def run_result(source, folder=None, ask=False, confirm=None, laptop=None):
     folder  where its relative paths start (the current folder by default)
     ask     True to stop and ask before @run, @write and the rest
     confirm called as confirm(action, lines) and returns True to go ahead
-    laptop  how @laptop blocks reach the laptop: {'mode': 'here'} runs them on
-            this machine, {'mode': 'inbox', 'folder': path} sends them through
-            the Bowline app's inbox. None means here.
+    laptop  {'folder': path}: the inbox of the Bowline app that runs the
+            @laptop lines. None means the app's own inbox, beside the package.
     """
     if not isinstance(source, str):
         raise TypeError('run() takes the program as text, like: run(\'> "hello"\')')

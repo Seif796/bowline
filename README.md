@@ -76,7 +76,9 @@ Every line between `@laptop` and `@laptopstop` is a command for the laptop, take
 - **One line is one command.** A shell construct that needs several lines has to be written on one line, or put in a script file and run by that line.
 - **`--ask` still asks.** With asking on, the block shows every line it is about to run and waits for one `y`; a `.bow` file cannot turn that off. Asking is off by default, so the block runs as written.
 
-When Bowline is running on the laptop itself, which is the usual case, the lines run there, in the laptop's own shell (`cmd.exe` on Windows, `/bin/sh` elsewhere), in the folder of the `.bow` file. When Bowline is running somewhere else, `--laptop inbox <folder>` sends each line to the Bowline app on the laptop through the inbox the app already watches, and the app runs it and writes the answer back. If the app is not open, the run says so instead of waiting forever.
+**The app is what runs them.** Bowline the interpreter never starts a command itself, not even on the laptop it happens to be running on: it hands each line to the Bowline app's inbox, the app runs it in the laptop's own shell (`cmd.exe` on Windows, `/bin/sh` elsewhere) in the folder of the `.bow` file, and the answer comes back the same way. If the app is closed, Bowline opens it. If the app is not installed, the run stops on the `@laptop` line and says how to get it, and nothing touches the laptop. The app is `bowline_shell.py`, which comes with the package: `python -m bowline_language` opens it.
+
+**Only Bowline's own jobs run.** Every job file starts with the line `bowline-laptop 1` and carries the app's token, one random value per install, kept in the inbox as `.token`. A file with no mark, no token, or another install's token is refused, and nothing in it runs. The inbox is readable only by its owner (`0700`), and every job the app runs or refuses is written to `inbox/jobs.log` with its exit code and command.
 
 ## If `bowline` is not found after `pip install`
 
@@ -114,7 +116,7 @@ The long version, with real programs and their real output, is at **https://bowl
 
 ## What it does not have yet
 
-Version 4.8.0 has no package manager and no third-party packages. No `split`, `join`, `replace`, `trim`, `upper` or `lower`. No `typeof`. JSON `null` is refused, not invented. No response headers, no route with a name in its path such as `/notes/:id`. Requests are handled one at a time. A command cannot change a variable outside it. A line in an `@laptop` block is one command: a shell construct that needs several lines has to be one line, or a script file that the line runs.
+Version 4.8.1 has no package manager and no third-party packages. No `split`, `join`, `replace`, `trim`, `upper` or `lower`. No `typeof`. JSON `null` is refused, not invented. No response headers, no route with a name in its path such as `/notes/:id`. Requests are handled one at a time. A command cannot change a variable outside it. A line in an `@laptop` block is one command: a shell construct that needs several lines has to be one line, or a script file that the line runs.
 
 ## Where else
 

@@ -6,6 +6,32 @@ were never published and are not listed. Dates are the PyPI upload dates, and
 every line below is read from the release notes that shipped with that
 version.
 
+## 4.8.1 - 23 December 2026
+
+- **The Bowline app is the only thing that runs an `@laptop` line.** The
+  interpreter no longer starts a command itself, not even on the machine it is
+  running on: it hands each line to the app's inbox, the app runs it, and the
+  answer comes back the same way. `--laptop here` is gone with it.
+- If the app is closed, Bowline opens it, waits for it to say it is there, and
+  then hands the lines over. The app keeps a heartbeat in its inbox, so "the app
+  is open" and "the app is closed" are facts, not guesses.
+- If the app is not installed, the run stops on the `@laptop` line: "@laptop
+  needs the Bowline app, and the app is not beside this interpreter. Install it
+  with: pip install bowline-language ..." Nothing touches the laptop.
+- The app answers a laptop line even while it is busy running the program that
+  asked for it, so a file with an `@laptop` block runs the same way whether it
+  was started from the app or from a terminal.
+- The editor's own interpreter is not the app, so it stops an `@laptop` block
+  with the same sentence and offers the download instead of running the lines.
+- **Only a job Bowline wrote runs.** Every job file starts with the line
+  `bowline-laptop 1` and carries the app's token, one random value per install,
+  kept in the inbox as `.token`. A file with no mark, no token, or another
+  install's token is refused and nothing in it runs.
+- **The inbox belongs to the app.** Bowline makes it readable only by its owner
+  (`0700`), makes the token readable only by its owner (`0600`), and writes
+  every job the app runs or refuses to `inbox/jobs.log` with its exit code and
+  command.
+
 ## 4.8.0 - 22 December 2026
 
 - `@laptop` and `@laptopstop`: every line between them is a command for the

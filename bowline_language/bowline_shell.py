@@ -36,7 +36,7 @@ INTERPRETER = os.path.join(HERE, 'bowline.py')
 EXAMPLES = os.path.join(HERE, 'examples')
 INBOX = os.path.join(HERE, 'inbox')
 RUN_FILE_NAME = '.bowline-run.bow'
-VERSION_FALLBACK = '4.8.0'
+VERSION_FALLBACK = '4.8.1'
 SHELL_BUILD = '6'
 
 # The two things bowline.py prints right before it waits for the keyboard.
@@ -280,7 +280,17 @@ class Inbox(object):
             pass
 
     def start(self):
+        # Before anything is watched: say the app is here, and keep saying it.
+        # bowline_laptop reads this heartbeat to tell "the app is open" from
+        # "the app is closed", so a program in a terminal knows whether to hand
+        # its lines over or open the app first.
+        bowline_laptop.ensure_folder(self.folder)
+        bowline_laptop.ensure_token(self.folder)
+        bowline_laptop.touch_app(self.folder)
         threading.Thread(target=self.watch, daemon=True).start()
+
+    def stop(self):
+        bowline_laptop.clear_app(self.folder)
 
     def watch(self):
         while True:
@@ -288,6 +298,7 @@ class Inbox(object):
                 self.scan()
             except Exception:
                 pass
+            bowline_laptop.touch_app(self.folder)
             time.sleep(0.4)
 
     def scan(self):
@@ -362,7 +373,7 @@ class Inbox(object):
 # ---------------------------------------------------------------------------
 
 class Shell(object):
-    def __init__(self, folder, ask, colour):
+    def __init__(self, folder, ask, colour, inbox=None):
         self.folder = folder
         self.ask = ask
         self.lines = []
@@ -370,7 +381,7 @@ class Shell(object):
         self.paint = colour
         self.stopped = False
         self.inputs = Inputs()
-        self.inbox = Inbox(INBOX)
+        self.inbox = Inbox(inbox or INBOX)
         self.laptop = None
 
     # -- writing -----------------------------------------------------------
@@ -519,24 +530,24 @@ class Shell(object):
         parts = value.split(None, 1)
         what = parts[0].lower() if parts else ''
         if not what:
-            if self.laptop and self.laptop.get('mode') == 'inbox':
-                self.say('@laptop goes to the laptop through the app inbox at ' + self.laptop.get('folder'))
+            if self.laptop and self.laptop.get('folder'):
+                self.say('@laptop lines are handed to the app at ' + self.laptop.get('folder'))
             else:
-                self.say('@laptop runs on this machine.')
-            self.note('":laptop here" runs the commands here; ":laptop inbox <folder>" sends them '
-                      'through the Bowline app, and ":laptop inbox" alone uses ' + INBOX)
+                self.say('@laptop lines are handed to this app, which runs them: ' + self.inbox.folder)
+            self.note('":laptop inbox <folder>" hands them to an app watching another folder; '
+                      '":laptop inbox" alone uses ' + self.inbox.folder)
             return
         if what == 'here':
-            self.laptop = None
-            self.say('@laptop runs on this machine.')
+            self.note('"here" is gone: @laptop always runs through the app, and this window is the '
+                      'app. Nothing runs on the laptop without it.')
             return
         if what == 'inbox':
             folder = self.resolve(parts[1].strip() if len(parts) > 1 else INBOX)
-            self.laptop = {'mode': 'inbox', 'folder': folder}
+            self.laptop = {'folder': folder}
             self.say('@laptop goes to the laptop through the app inbox at ' + folder)
             self.note('the Bowline app has to be open on the laptop: it is what runs the lines.')
             return
-        self.note('say ":laptop here" or ":laptop inbox <folder>"')
+        self.note('say ":laptop" to see where the lines go, or ":laptop inbox <folder>"')
 
     def show_lines(self):
         if not self.lines:
@@ -748,6 +759,7 @@ class Shell(object):
             self.note('(I can\'t read ' + name + ': ' + str(error) + ')')
             self.inbox.finish(path)
             return
+        bowline_laptop.log_job(self.inbox.folder, name, 'program', None, '')
         self.note('(from the inbox: ' + name + ')')
         self.say()
         # A job runs on its own, without touching the lines being typed here,
@@ -764,10 +776,15 @@ class Shell(object):
         name = os.path.basename(path)
         self.note('(from the inbox: ' + name + ')')
         self.say()
+        token = bowline_laptop.ensure_token(self.inbox.folder)
         try:
-            command, folder, code, output = bowline_laptop.run_job(path, self.folder)
+            command, folder, code, output = bowline_laptop.run_job(path, self.folder, token)
         except bowline_laptop.LaptopProblem as problem:
-            command, folder, code, output = '', self.folder, 1, str(problem) + '\n'
+            command, folder, code = '', self.folder, 126
+            output = 'the app did not run that job: ' + str(problem) + '\n'
+            bowline_laptop.log_job(self.inbox.folder, name, 'refused', None, '')
+        else:
+            bowline_laptop.log_job(self.inbox.folder, name, 'ran', code, command)
         self.say(self.paint(MINT, 'laptop> ') + command)
         if output:
             self.write(output)
@@ -846,6 +863,16 @@ class Shell(object):
                 try:
                     chunk = chunks.get(timeout=0.1)
                 except queue.Empty:
+                    job = self.inbox.take()
+                    if job is not None:
+                        # The program running in this window is waiting for this
+                        # command: the app is the executor, and this window is
+                        # the app, so it runs it here and now.
+                        if job.get('kind') == 'laptop':
+                            self.run_laptop_job(job)
+                        else:
+                            self.inbox.jobs.put(job)
+                        continue
                     if not answered:
                         asking = is_asking(output.buffer)
                         if asking:
@@ -945,13 +972,12 @@ def read_pipe(stream, chunks):
 
 
 def laptop_arguments(laptop):
-    # The same two words the command line takes, so the shell and "bowline file.bow"
-    # hand the interpreter the same thing.
-    if not laptop:
-        return []
-    if laptop.get('mode') == 'inbox':
+    # Which inbox the app is watching: this window's own, unless he pointed
+    # somewhere else. There is no "run it here": the app is the only thing that
+    # runs a line on the laptop, and this window is the app.
+    if laptop and laptop.get('folder'):
         return ['--laptop', 'inbox', laptop.get('folder')]
-    return ['--laptop', 'here']
+    return ['--laptop', 'inbox', INBOX]
 
 
 def stop_process(process):
@@ -983,8 +1009,8 @@ def banner(shell, version):
     else:
         shell.say(paint(DIM, '  Asking is off: Bowline does what you ask without stopping.'))
     shell.say(paint(DIM, '  folder: ' + shell.folder))
-    shell.say(paint(DIM, '  inbox:  ' + INBOX))
-    if shell.laptop and shell.laptop.get('mode') == 'inbox':
+    shell.say(paint(DIM, '  inbox:  ' + shell.inbox.folder))
+    if shell.laptop and shell.laptop.get('folder'):
         shell.say(paint(DIM, '  @laptop goes through the app inbox at ' + str(shell.laptop.get('folder'))))
     shell.say()
 
@@ -993,6 +1019,7 @@ def main(argv):
     setup_console()
     ask = False
     laptop = None
+    inbox = None
     startup = None
     background = None
     stop_name = None
@@ -1028,6 +1055,12 @@ def main(argv):
             position += 1
         elif argument == '--runs':
             list_runs = True
+        elif argument == '--inbox':
+            if position >= len(arguments):
+                sys.stdout.write('Bowline: --inbox needs the folder to watch.\n')
+                return 2
+            inbox = os.path.abspath(os.path.expanduser(arguments[position]))
+            position += 1
         elif argument == '--laptop':
             if position >= len(arguments):
                 sys.stdout.write('Bowline: --laptop takes "here" or "inbox FOLDER".\n')
@@ -1035,12 +1068,14 @@ def main(argv):
             what = arguments[position].lower()
             position += 1
             if what == 'here':
-                laptop = None
+                sys.stdout.write('Bowline: --laptop here is gone. The app is the only thing that runs '
+                                 'a command on the laptop.\n')
+                return 2
             elif what == 'inbox':
                 if position >= len(arguments):
                     sys.stdout.write('Bowline: --laptop inbox needs the folder the app watches.\n')
                     return 2
-                laptop = {'mode': 'inbox', 'folder': os.path.abspath(os.path.expanduser(arguments[position]))}
+                laptop = {'folder': os.path.abspath(os.path.expanduser(arguments[position]))}
                 position += 1
             else:
                 sys.stdout.write('Bowline: --laptop takes "here" or "inbox FOLDER".\n')
@@ -1054,7 +1089,8 @@ def main(argv):
                              '  bowline --runs                 what is running in the background\n'
                              '  bowline --stop name            stop one of them\n'
                              '  bowline --log name             the last lines one of them printed\n'
-                             '  bowline --laptop inbox F       send @laptop blocks through the app inbox at F\n\n'
+                             '  bowline --laptop inbox F       send @laptop blocks through the app inbox at F\n'
+                             '  bowline --inbox F              watch the folder F instead of the one beside this file\n\n'
                              'Inside: :help lists the commands, :quit leaves. A .bow file put in the\n'
                              'inbox folder beside this file runs, then moves to inbox/done.\n')
             return 0
@@ -1126,7 +1162,7 @@ def main(argv):
         return 0
 
     colour = Paint()
-    shell = Shell(prepare_folder(), ask, colour)
+    shell = Shell(prepare_folder(), ask, colour, inbox=inbox)
     shell.laptop = laptop
     shell.start()
     banner(shell, interpreter_version())
@@ -1147,6 +1183,7 @@ def main(argv):
             shell.note('(there is no file "' + startup + '")')
 
     shell.run_loop()
+    shell.inbox.stop()
     shell.say(shell.paint(DIM, '  bye'))
     return 0
 
