@@ -10,6 +10,6 @@
     < out
 }
 
-> greet("Seif")
-> greet("Seif", "good morning")
-> greet("Seif", "hello", 3)
+> greet("Sam")
+> greet("Sam", "good morning")
+> greet("Sam", "hello", 3)

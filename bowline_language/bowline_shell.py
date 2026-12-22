@@ -28,7 +28,7 @@ INTERPRETER = os.path.join(HERE, 'bowline.py')
 EXAMPLES = os.path.join(HERE, 'examples')
 INBOX = os.path.join(HERE, 'inbox')
 RUN_FILE_NAME = '.bowline-run.bow'
-VERSION_FALLBACK = '4.7.1'
+VERSION_FALLBACK = '4.7.2'
 SHELL_BUILD = '6'
 
 # The two things bowline.py prints right before it waits for the keyboard.

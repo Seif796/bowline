@@ -53,7 +53,7 @@ def version_text():
             with open(os.path.join(HERE, 'VERSION'), 'r', encoding='utf-8') as handle:
                 return handle.read().strip()
         except OSError:
-            return '4.7.1'
+            return '4.7.2'
 
 
 def child_env():
