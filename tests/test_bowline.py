@@ -162,6 +162,61 @@ class CuttingText(unittest.TestCase):
         self.assertEqual(finished.stdout, '/echo\nhello there\n')
 
 
+class TheWindowsIcon(unittest.TestCase):
+    """bowline --icon: the .bow icon and the double click, for one account."""
+
+    def test_the_icon_ships_inside_the_package(self):
+        from bowline_language import bowline_icon
+        source = bowline_icon.icon_source()
+        self.assertIsNotNone(source, 'the .ico is not inside the package')
+        self.assertTrue(os.path.isfile(source))
+        self.assertGreater(os.path.getsize(source), 1000)
+
+    def test_nothing_written_has_a_backslash_before_a_quote(self):
+        # The bug that started this: \" arrived in the registry as a literal
+        # backslash, and Windows could not resolve the icon path.
+        from bowline_language import bowline_icon
+        for key, name, value in bowline_icon.plan()['values']:
+            self.assertNotIn('\\"', value, key)
+
+    def test_the_icon_value_is_a_quoted_path_and_a_position(self):
+        from bowline_language import bowline_icon
+        values = dict((key, value) for key, name, value in bowline_icon.plan()['values']
+                      if key.endswith('DefaultIcon'))
+        one = values[bowline_icon.ICON_KEY]
+        self.assertTrue(one.startswith('"'), one)
+        self.assertTrue(one.endswith('",0'), one)
+
+    def test_the_open_command_passes_the_file(self):
+        from bowline_language import bowline_icon
+        values = dict((key, value) for key, name, value in bowline_icon.plan()['values']
+                      if key.endswith('open\\command'))
+        one = values[bowline_icon.OPEN_KEY]
+        self.assertTrue(one.endswith('"%1"'), one)
+        self.assertIn('bowline-open.bat', one)
+
+    def test_the_opener_opens_the_app_with_the_file(self):
+        from bowline_language import bowline_icon
+        text = bowline_icon.opener_text()
+        self.assertIn('"%~f1"', text)
+        self.assertIn('bowline_shell.py', text)
+        self.assertIn('\r\n', text)
+        self.assertIn('pip install --upgrade bowline-language', text)
+
+    def test_it_says_so_on_a_system_that_has_no_registry(self):
+        if os.name == 'nt':
+            self.skipTest('this is Windows, where the command really does the work')
+        from bowline_language import bowline_icon
+        said = []
+        code = bowline_icon.set_up(write=said.append)
+        self.assertEqual(code, 2)
+        self.assertEqual(said, [bowline_icon.ONLY_WINDOWS + '\n'])
+        said = []
+        code = bowline_icon.take_down(write=said.append)
+        self.assertEqual(code, 2)
+        self.assertEqual(said, [bowline_icon.ONLY_WINDOWS + '\n'])
+
+
 class TimeAndLuck(unittest.TestCase):
     """random and now: a die to roll and a clock to read."""
 

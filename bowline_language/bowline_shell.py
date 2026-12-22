@@ -27,8 +27,10 @@ import time
 
 try:
     from . import bowline_laptop
+    from . import bowline_icon
 except (ImportError, ValueError):
     import bowline_laptop
+    import bowline_icon
 import bowline_runs
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -39,7 +41,7 @@ EXAMPLES = os.path.join(HERE, 'examples')
 # even on an install the account cannot write to.
 INBOX = bowline_laptop.default_inbox()
 RUN_FILE_NAME = '.bowline-run.bow'
-VERSION_FALLBACK = '4.9.1'
+VERSION_FALLBACK = '4.9.2'
 SHELL_BUILD = '6'
 
 # The two things bowline.py prints right before it waits for the keyboard.
@@ -414,6 +416,10 @@ class Shell(object):
         # ask a question before the prompt appears.
         self.inputs.start()
         self.inbox.start()
+        # On Windows the icon and the double click are one command away, and a
+        # new install should hear about it once rather than never.
+        if os.name == 'nt' and not bowline_icon.is_set():
+            self.note('run "bowline --icon" once to give .bow files their icon and a double click')
         if self.inbox.problem:
             self.note('the inbox at ' + self.inbox.folder + ' cannot be used, so no @laptop line '
                       'can be handed over: ' + self.inbox.problem)

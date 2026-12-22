@@ -80,6 +80,21 @@ Every line between `@laptop` and `@laptopstop` is a command for the laptop, take
 
 **Only Bowline's own jobs run.** Every job file starts with the line `bowline-laptop 1` and carries the app's token, one random value per install, kept in the inbox as `.token`. A file with no mark, no token, or another install's token is refused, and nothing in it runs. The inbox is readable only by its owner (`0700`), and every job the app runs or refuses is written to `inbox/jobs.log` with its exit code and command.
 
+## The .bow icon on Windows
+
+On Windows, one line after `pip install` gives every .bow file the Bowline icon
+and a double click that opens it in the app:
+
+```
+bowline --icon
+```
+
+It is for the account that runs it: it writes `HKCU\Software\Classes\.bow` and
+`HKCU\Software\Classes\Bowline.File`, copies the icon and a small opener into
+`%LOCALAPPDATA%\Bowline`, and needs no administrator. It prints every value it
+stored, and `bowline --icon --undo` takes all of it back off. The icon comes
+from inside the package, so the command works from any folder.
+
 ## If `bowline` is not found after `pip install`
 
 On Windows, `pip` can put `bowline.exe` in the user's Scripts folder, which is not on the `PATH`. Python itself is always on it, so this always works:
@@ -118,7 +133,7 @@ The long version, with real programs and their real output, is at **https://bowl
 
 ## What it does not have yet
 
-Version 4.9.1 has no package manager and no third-party packages. No `replace`, `upper` or `lower`. No `typeof`. JSON `null` is refused, not invented. No response headers, no route with a name in its path such as `/notes/:id`. Requests are handled one at a time. A command cannot change a variable outside it. A line in an `@laptop` block is one command: a shell construct that needs several lines has to be one line, or a script file that the line runs.
+Version 4.9.2 has no package manager and no third-party packages. No `replace`, `upper` or `lower`. No `typeof`. JSON `null` is refused, not invented. No response headers, no route with a name in its path such as `/notes/:id`. Requests are handled one at a time. A command cannot change a variable outside it. A line in an `@laptop` block is one command: a shell construct that needs several lines has to be one line, or a script file that the line runs.
 
 ## Where else
 

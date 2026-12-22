@@ -6,6 +6,19 @@ were never published and are not listed. Dates are the PyPI upload dates, and
 every line below is read from the release notes that shipped with that
 version.
 
+## 4.9.2 - 23 December 2026
+
+- **`bowline --icon`, and the icon ships in the package.** One command gives
+  every .bow file the Bowline icon and a double click that opens it in the app,
+  for the account that runs it: `HKCU` only, no administrator, and
+  `bowline --icon --undo` puts it back. The icon is inside the package, so the
+  command works from any folder and nothing extra has to be downloaded.
+- Every value is written as a list of arguments with no shell, read back out of
+  the registry afterwards, and compared. A value that does not match is named
+  instead of being reported as done.
+- On Windows, the app says once at startup, when the icon is not set up, that
+  `bowline --icon` is the one line that gives .bow files their icon.
+
 ## 4.9.1 - 23 December 2026
 
 - **`random(n)` and `now()`.** `random(6)` gives a whole number from 0 to 5,

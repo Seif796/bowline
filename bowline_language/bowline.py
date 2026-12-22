@@ -125,7 +125,7 @@ except (ImportError, ValueError):
 
 # The version of the language. The shell reads the same number from
 # package.json, and the extension manifest carries it too.
-BOWLINE_VERSION = '4.9.1'
+BOWLINE_VERSION = '4.9.2'
 
 TYPES = ['text', 'number', 'truth', 'list', 'map', 'secret', 'connector']
 BUILTINS = ['run', 'write', 'read', 'lines', 'open', 'wait', 'serve', 'get', 'post', 'use', 'canvas',

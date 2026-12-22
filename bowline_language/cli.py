@@ -9,6 +9,8 @@
   bowline --stop name        stop one of them
   bowline --log name         the last lines one of them printed
   bowline --laptop inbox F   send @laptop blocks through the app's inbox at F
+  bowline --icon             give .bow files their icon and a double click (Windows)
+  bowline --icon --undo      take that back off again
   bowline --version          print the version
   bowline help               the language help
 
@@ -22,6 +24,7 @@ import os
 import subprocess
 import sys
 
+from . import bowline_icon
 from . import bowline_runs
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -38,6 +41,8 @@ USAGE = (
     'bowline --stop name            stop one of them\n'
     'bowline --log name             the last lines one of them printed\n'
     'bowline --laptop inbox F file  send @laptop blocks through the app inbox at F\n'
+    'bowline --icon                 give .bow files their icon and a double click (Windows)\n'
+    'bowline --icon --undo          take that back off again\n'
     'bowline --version              print the version\n'
     'The language help is:          bowline help\n'
 )
@@ -60,7 +65,7 @@ def version_text():
             with open(os.path.join(HERE, 'VERSION'), 'r', encoding='utf-8') as handle:
                 return handle.read().strip()
         except OSError:
-            return '4.9.1'
+            return '4.9.2'
 
 
 def child_env():
@@ -226,6 +231,10 @@ def main(argv=None):
             sys.stdout.write('Bowline: --log needs the name of a run. --runs lists them.\n')
             return 2
         return show_log(args[1])
+    if first == '--icon':
+        if any(one in ('--undo', 'undo') for one in args[1:]):
+            return bowline_icon.take_down()
+        return bowline_icon.set_up()
     if first == '--trust':
         sys.stdout.write('Bowline: --trust is gone. Bowline does not ask unless you pass --ask.\n')
         return 2
