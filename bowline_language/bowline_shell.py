@@ -34,7 +34,10 @@ import bowline_runs
 HERE = os.path.dirname(os.path.abspath(__file__))
 INTERPRETER = os.path.join(HERE, 'bowline.py')
 EXAMPLES = os.path.join(HERE, 'examples')
-INBOX = os.path.join(HERE, 'inbox')
+# The inbox the app watches when nothing else says where. It is worked out the
+# same way the interpreter works it out, so both always name the same folder,
+# even on an install the account cannot write to.
+INBOX = bowline_laptop.default_inbox()
 RUN_FILE_NAME = '.bowline-run.bow'
 VERSION_FALLBACK = '4.8.1'
 SHELL_BUILD = '6'
@@ -274,6 +277,7 @@ class Inbox(object):
         self.lock = threading.Lock()
         self.seen = {}
         self.queued = set()
+        self.problem = None
         try:
             os.makedirs(self.done, exist_ok=True)
         except OSError:
@@ -284,9 +288,15 @@ class Inbox(object):
         # bowline_laptop reads this heartbeat to tell "the app is open" from
         # "the app is closed", so a program in a terminal knows whether to hand
         # its lines over or open the app first.
-        bowline_laptop.ensure_folder(self.folder)
-        bowline_laptop.ensure_token(self.folder)
-        bowline_laptop.touch_app(self.folder)
+        try:
+            bowline_laptop.ensure_folder(self.folder)
+            bowline_laptop.ensure_token(self.folder)
+            bowline_laptop.touch_app(self.folder)
+        except bowline_laptop.LaptopProblem as problem:
+            # The folder cannot be used, so nothing can be handed over. The app
+            # still opens: the lines typed here run, it just has no inbox.
+            self.problem = str(problem)
+            return
         threading.Thread(target=self.watch, daemon=True).start()
 
     def stop(self):
@@ -404,6 +414,9 @@ class Shell(object):
         # ask a question before the prompt appears.
         self.inputs.start()
         self.inbox.start()
+        if self.inbox.problem:
+            self.note('the inbox at ' + self.inbox.folder + ' cannot be used, so no @laptop line '
+                      'can be handed over: ' + self.inbox.problem)
 
     def run_loop(self):
         while True:

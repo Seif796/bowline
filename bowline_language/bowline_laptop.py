@@ -144,8 +144,22 @@ def log_job(folder, name, decision, code, command):
 
 def default_inbox():
     # The folder the app watches when it is started with nothing to say: beside
-    # the app itself, in the package.
-    return os.path.join(os.path.dirname(os.path.abspath(__file__)), 'inbox')
+    # the app itself, in the package. An install the account cannot write to
+    # (a package folder owned by another account, a read-only drive) gets one in
+    # the account's home instead, so the app still has somewhere to be. The app
+    # and the program asking it both work this out the same way, on the same
+    # machine, so they always name the same folder.
+    beside = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'inbox')
+    if _writable(beside):
+        return beside
+    return os.path.join(os.path.expanduser('~'), '.bowline', 'inbox')
+
+
+def _writable(folder):
+    if os.path.isdir(folder):
+        return os.access(folder, os.W_OK | os.X_OK)
+    parent = os.path.dirname(folder) or '.'
+    return os.access(parent, os.W_OK | os.X_OK)
 
 
 def app_shell():
