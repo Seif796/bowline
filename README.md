@@ -104,6 +104,7 @@ If `setx` refuses because the `PATH` is very long, use `python -m bowline_langua
 - **Numbers are exact decimals, never floating point.** `0.1 + 0.2` is `0.3`, and `1 / 3` is refused rather than rounded: *line 7: 1 / 3 doesn't come out exactly; it goes on forever. Bowline won't round it for you.*
 - **Lists and maps never change in place.** `add`, `put` and `drop` give back a new one, so a value two names hold can never change behind your back.
 - **Anything that touches the computer is a sigil with a name**: `@write`, `@read`, `@lines`, `@get`, `@post`, `@run`, `@serve`, `@every`, `@watch`, `@retry`, `@test`, and `@laptop ... @laptopstop` for the laptop's own shell.
+- **Chance and the clock**: `random(6)` gives a whole number from 0 to 5, so a die, a coin and a lucky answer are three lines of Bowline. `now()` gives a map with `text`, `date`, `time`, `weekday` and a `stamp` in milliseconds.
 - **Text can be cut up and put back together**: `split` cuts it at a separator, `join` puts a list of text back together, and `trim` takes the spaces off both ends, so a program can read a line a person typed and act on the first word of it. With `--ask`, the program prints exactly what it is about to do and waits for a `y`, and a `.bow` file cannot switch the questions off for itself.
 - **Three ways to run it**: the Python package, the VS Code extension, and the playground in a browser tab.
 
@@ -117,7 +118,7 @@ The long version, with real programs and their real output, is at **https://bowl
 
 ## What it does not have yet
 
-Version 4.9.0 has no package manager and no third-party packages. No `replace`, `upper` or `lower`. No `typeof`. JSON `null` is refused, not invented. No response headers, no route with a name in its path such as `/notes/:id`. Requests are handled one at a time. A command cannot change a variable outside it. A line in an `@laptop` block is one command: a shell construct that needs several lines has to be one line, or a script file that the line runs.
+Version 4.9.1 has no package manager and no third-party packages. No `replace`, `upper` or `lower`. No `typeof`. JSON `null` is refused, not invented. No response headers, no route with a name in its path such as `/notes/:id`. Requests are handled one at a time. A command cannot change a variable outside it. A line in an `@laptop` block is one command: a shell construct that needs several lines has to be one line, or a script file that the line runs.
 
 ## Where else
 

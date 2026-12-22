@@ -6,6 +6,16 @@ were never published and are not listed. Dates are the PyPI upload dates, and
 every line below is read from the release notes that shipped with that
 version.
 
+## 4.9.1 - 23 December 2026
+
+- **`random(n)` and `now()`.** `random(6)` gives a whole number from 0 to 5,
+  from the operating system's own random source, so a die, a coin and a lucky
+  answer need no library and no key. `now()` gives a map with `text`,
+  `date`, `time`, `weekday` and `stamp` (milliseconds since 1970), so a program
+  can read the clock and measure how long something took.
+- `random` refuses a count of zero, a fraction, and anything that is not a
+  number, each with the line it happened on.
+
 ## 4.9.0 - 23 December 2026
 
 - **`split`, `join` and `trim`.** `split(text, separator)` cuts text into a list

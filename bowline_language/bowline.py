@@ -38,6 +38,8 @@
 #     notes = drop(notes, 0)         a new collection without one thing
 #     > count(notes)                 how many things are in it
 #     ? has(notes, "a") { ... }      whether it holds something
+#     ~ roll : number = random(6)       a whole number from 0 to 5
+#     ~ clock : map = now()             the time now: text, date, time, weekday, stamp
 #     ~ parts : list = split(text, " ")   text cut into a list at every separator
 #     ~ line : text = join(parts, " ")    a list of text put back together
 #     ~ clean : text = trim(text)        text with the spaces at either end taken off
@@ -102,6 +104,7 @@
 import os
 import re
 import errno
+import random
 import time
 import sys
 import math
@@ -122,7 +125,7 @@ except (ImportError, ValueError):
 
 # The version of the language. The shell reads the same number from
 # package.json, and the extension manifest carries it too.
-BOWLINE_VERSION = '4.9.0'
+BOWLINE_VERSION = '4.9.1'
 
 TYPES = ['text', 'number', 'truth', 'list', 'map', 'secret', 'connector']
 BUILTINS = ['run', 'write', 'read', 'lines', 'open', 'wait', 'serve', 'get', 'post', 'use', 'canvas',
@@ -142,7 +145,7 @@ LAPTOP_STOP = '@laptopstop'
 # your own: one name, one meaning.
 BUILTIN_COMMANDS = ['list', 'map', 'at', 'put', 'add', 'count', 'has', 'drop',
                     'tojson', 'fromjson', 'response', 'split', 'join', 'trim',
-                    'telegram', 'discord', 'service']
+                    'random', 'now', 'telegram', 'discord', 'service']
 
 # Bowline keeps numbers exact. Decimals get this many digits before it refuses
 # to work with a number any more, instead of quietly cutting it short.
@@ -2701,6 +2704,34 @@ def run_builtin(name, args, line):
         if isinstance(one, (list, dict, str)):
             return len(one)
         raise BowlineError(line, '"count" counts a list, a map or text, and ' + what_it_is(one) + '.')
+
+    if name == 'random':
+        want_arguments(name, args, 1, line)
+        how_many = args[0]
+        if is_condition(how_many) or isinstance(how_many, (str, list, dict)):
+            raise BowlineError(line, '"random" needs how many numbers to choose from, like: random(6), and ' +
+                            what_it_is(how_many) + '.')
+        if is_decimal(how_many):
+            raise BowlineError(line, '"random" needs a whole number, and ' + show(how_many) + ' is not one.')
+        if how_many < 1:
+            raise BowlineError(line, '"random" needs 1 or more to choose from, and ' + show(how_many) +
+                            ' is not one.')
+        if how_many > 1000000:
+            raise BowlineError(line, '"random" can choose from up to a million numbers, and ' +
+                            show(how_many) + ' is more than that.')
+        return random.randrange(how_many)
+
+    if name == 'now':
+        if args:
+            raise BowlineError(line, '"now" takes nothing between its brackets, like: now()')
+        moment = time.localtime()
+        return {
+            'text': time.strftime('%Y-%m-%d %H:%M:%S', moment),
+            'date': time.strftime('%Y-%m-%d', moment),
+            'time': time.strftime('%H:%M:%S', moment),
+            'weekday': time.strftime('%A', moment),
+            'stamp': int(time.time() * 1000),
+        }
 
     if name == 'split':
         want_arguments(name, args, 2, line)
@@ -5527,6 +5558,9 @@ A .bow file has one statement per line. A sigil starts each one:
   notes = add(notes, "c")
   > at(notes, 0)
   ~ person : map = map("name", "Sofa")
+  > random(6)
+  ~ clock : map = now()
+  > at(clock, "time")
   ~ parts : list = split("one two three", " ")
   > join(parts, "-")
   > trim("  padded  ")

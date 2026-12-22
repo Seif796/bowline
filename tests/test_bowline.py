@@ -162,6 +162,59 @@ class CuttingText(unittest.TestCase):
         self.assertEqual(finished.stdout, '/echo\nhello there\n')
 
 
+class TimeAndLuck(unittest.TestCase):
+    """random and now: a die to roll and a clock to read."""
+
+    def test_random_stays_inside_what_was_asked(self):
+        finished = run_program('* 20 {\n  > random(6)\n}\n')
+        self.assertEqual(finished.returncode, 0, finished.stderr)
+        draws = [int(one) for one in finished.stdout.split()]
+        self.assertEqual(len(draws), 20)
+        self.assertTrue(all(0 <= one <= 5 for one in draws))
+        self.assertGreater(len(set(draws)), 1)
+
+    def test_random_of_one_is_always_zero(self):
+        finished = run_program('* 5 {\n  > random(1)\n}\n')
+        self.assertEqual(finished.returncode, 0, finished.stderr)
+        self.assertEqual(finished.stdout, '0\n0\n0\n0\n0\n')
+
+    def test_random_needs_a_number_to_choose_from(self):
+        finished = run_program('> random(0)\n')
+        self.assertEqual(finished.returncode, 1)
+        self.assertEqual(finished.stderr,
+                         'line 1: "random" needs 1 or more to choose from, and 0 is not one.\n')
+
+    def test_random_needs_a_whole_number(self):
+        finished = run_program('> random(2.5)\n')
+        self.assertEqual(finished.returncode, 1)
+        self.assertEqual(finished.stderr, 'line 1: "random" needs a whole number, and 2.5 is not one.\n')
+
+    def test_random_needs_a_number(self):
+        finished = run_program('> random("six")\n')
+        self.assertEqual(finished.returncode, 1)
+        self.assertEqual(finished.stderr,
+                         'line 1: "random" needs how many numbers to choose from, like: random(6), '
+                         'and "six" is text.\n')
+
+    def test_now_gives_the_parts_of_the_time(self):
+        finished = run_program('~ clock : map = now()\n'
+                               '> at(clock, "date")\n'
+                               '> at(clock, "time")\n'
+                               '> at(clock, "weekday")\n'
+                               '> at(clock, "stamp")\n')
+        self.assertEqual(finished.returncode, 0, finished.stderr)
+        lines = finished.stdout.strip().split('\n')
+        self.assertRegex(lines[0], r'^\d{4}-\d{2}-\d{2}$')
+        self.assertRegex(lines[1], r'^\d{2}:\d{2}:\d{2}$')
+        self.assertTrue(lines[2].isalpha())
+        self.assertTrue(lines[3].isdigit())
+
+    def test_now_takes_nothing(self):
+        finished = run_program('> now(1)\n')
+        self.assertEqual(finished.returncode, 1)
+        self.assertEqual(finished.stderr, 'line 1: "now" takes nothing between its brackets, like: now()\n')
+
+
 class ATelegramBot(unittest.TestCase):
     """The network the language already has, end to end, against a stand-in server."""
 
