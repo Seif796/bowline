@@ -6,6 +6,27 @@ were never published and are not listed. Dates are the PyPI upload dates, and
 every line below is read from the release notes that shipped with that
 version.
 
+## 4.8.0 - 22 December 2026
+
+- `@laptop` and `@laptopstop`: every line between them is a command for the
+  laptop, run exactly as written, in the laptop's own shell, in the folder of
+  the `.bow` file. Each line is printed before it runs, its output comes back as
+  it arrives, and a line that fails stops the run on its own line with its exit
+  code. Nothing outside the block reaches the laptop.
+- A missing `@laptopstop`, a second `@laptop` inside one, an empty block, and
+  anything written after either word are mistakes, each with a sentence that
+  says what to change.
+- `--ask` stops once before a block and shows every line it is about to run; a
+  `.bow` file still cannot turn that off, and asking is off by default.
+- `--laptop inbox <folder>`, and `:laptop inbox` in the shell, send the lines
+  through the Bowline app's inbox instead, for a Bowline that is not running on
+  the laptop: the app runs each `.job` file it finds and writes the answer back
+  as a `.out` file. If the app is not open, the run says so.
+- `python -m bowline_language file.bow` works, for the Windows install where
+  `bowline.exe` lands in a folder the `PATH` does not have. The editor asks
+  Python where the package is instead of asking which folder it is in.
+- New example: `laptop.bow`.
+
 ## 4.7.3 - 22 December 2026
 
 - The description on the package page now says which site is the official one,

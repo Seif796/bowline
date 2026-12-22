@@ -9,6 +9,10 @@ and a small API for running Bowline from Python:
 
     print(bowline_language.run_file('bot.bow'))
 
+A program with an @laptop block runs those lines on the laptop. Pass
+laptop={'mode': 'inbox', 'folder': path} to send them through the Bowline app's
+inbox instead of running them here.
+
 A program that stops with a mistake raises bowline_language.BowlineError, which
 carries the sentence Bowline printed and the line it happened on. Use
 run_result() or run_file_result() when you would rather have the mistake back
@@ -20,7 +24,7 @@ import re
 
 from . import bowline as _bowline
 
-__version__ = "4.7.3"
+__version__ = "4.8.0"
 
 __all__ = ['run', 'run_file', 'run_result', 'run_file_result',
            'Result', 'BowlineError', '__version__']
@@ -98,12 +102,15 @@ def _finish(capture, code):
     return Result(code, output, BowlineError(notes.strip(), line), notes)
 
 
-def run_result(source, folder=None, ask=False, confirm=None):
+def run_result(source, folder=None, ask=False, confirm=None, laptop=None):
     """Run Bowline source text. Returns a Result; never raises for a mistake in it.
 
     folder  where its relative paths start (the current folder by default)
     ask     True to stop and ask before @run, @write and the rest
     confirm called as confirm(action, lines) and returns True to go ahead
+    laptop  how @laptop blocks reach the laptop: {'mode': 'here'} runs them on
+            this machine, {'mode': 'inbox', 'folder': path} sends them through
+            the Bowline app's inbox. None means here.
     """
     if not isinstance(source, str):
         raise TypeError('run() takes the program as text, like: run(\'> "hello"\')')
@@ -111,40 +118,42 @@ def run_result(source, folder=None, ask=False, confirm=None):
     code = _bowline.run_source(source, {
         'io': capture,
         'ask': bool(ask),
-        'base_dir': os.path.abspath(folder or os.getcwd())
+        'base_dir': os.path.abspath(folder or os.getcwd()),
+        'laptop': laptop
     })
     return _finish(capture, code)
 
 
-def run(source, folder=None, ask=False, confirm=None):
+def run(source, folder=None, ask=False, confirm=None, laptop=None):
     """Run Bowline source text and give back what it printed.
 
     Raises BowlineError if the program stops with a mistake.
     """
-    result = run_result(source, folder=folder, ask=ask, confirm=confirm)
+    result = run_result(source, folder=folder, ask=ask, confirm=confirm, laptop=laptop)
     if not result.ok:
         raise result.error
     return result.output
 
 
-def run_file_result(path, folder=None, ask=False, confirm=None):
+def run_file_result(path, folder=None, ask=False, confirm=None, laptop=None):
     """Run a .bow file. Returns a Result; never raises for a mistake in it."""
     path = os.fspath(path)
     capture = _Capture(confirm)
     code = _bowline.run_file(path, {
         'io': capture,
         'ask': bool(ask),
-        'base_dir': os.path.abspath(folder or os.path.dirname(os.path.abspath(path)) or os.getcwd())
+        'base_dir': os.path.abspath(folder or os.path.dirname(os.path.abspath(path)) or os.getcwd()),
+        'laptop': laptop
     })
     return _finish(capture, code)
 
 
-def run_file(path, folder=None, ask=False, confirm=None):
+def run_file(path, folder=None, ask=False, confirm=None, laptop=None):
     """Run a .bow file and give back what it printed.
 
     Raises BowlineError if the program stops with a mistake.
     """
-    result = run_file_result(path, folder=folder, ask=ask, confirm=confirm)
+    result = run_file_result(path, folder=folder, ask=ask, confirm=confirm, laptop=laptop)
     if not result.ok:
         raise result.error
     return result.output

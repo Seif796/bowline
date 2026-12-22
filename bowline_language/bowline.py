@@ -15,6 +15,8 @@
 #     ~  ties a name to a value      ~ name : text = "Sofa"
 #     >  sends a value out           > "hello " + name
 #     @  calls the machine           @run "echo hi"
+#     @laptop ... @laptopstop        the lines between them are commands for the
+#                                   laptop, run exactly as written
 #     ?  decides                     ? age > 12 { ... }
 #     ?send / ?receive              a hidden message: ?send "meet me at seven"
 #     !  the other path              ! { ... }
@@ -38,6 +40,9 @@
 #     ? has(notes, "a") { ... }      whether it holds something
 #     ~ word : text = tojson(notes)  a value written as JSON text
 #     ~ back : list = fromjson(word) JSON text read back as a value
+#     @laptop                       the lines under it run on the laptop, as written
+#     dir
+#     @laptopstop                   and the run is Bowline again
 #     @write "note.txt" "hello"      put text in a file
 #     ~ note : text = @read "note.txt"   read a file back
 #     ~ lines : list = @lines "note.txt" read a file as a list of lines
@@ -105,9 +110,16 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+# The laptop side of @laptop. bowline.py runs both as part of the package and on
+# its own (python3 bowline.py file.bow), so this import has to work both ways.
+try:
+    from . import bowline_laptop as laptop
+except (ImportError, ValueError):
+    import bowline_laptop as laptop
+
 # The version of the language. The shell reads the same number from
 # package.json, and the extension manifest carries it too.
-BOWLINE_VERSION = '4.7.3'
+BOWLINE_VERSION = '4.8.0'
 
 TYPES = ['text', 'number', 'truth', 'list', 'map', 'secret', 'connector']
 BUILTINS = ['run', 'write', 'read', 'lines', 'open', 'wait', 'serve', 'get', 'post', 'use', 'canvas',
@@ -118,6 +130,10 @@ METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS']
 # Words Bowline itself needs, so they can't be used as variable names.
 KEYWORDS = ['text', 'number', 'truth', 'list', 'map', 'secret', 'connector',
             'true', 'false', 'on', 'off']
+# The two lines that put a run into laptop mode and take it out again. They are
+# read before anything else, because what is between them is not Bowline.
+LAPTOP_MARK = '@laptop'
+LAPTOP_STOP = '@laptopstop'
 # The commands that come with Bowline. They give a value back, so they look
 # like a call, and a name like "at" can't also be a variable or a command of
 # your own: one name, one meaning.
@@ -504,6 +520,21 @@ def build_tree(lines):
             continue
         top = stack[-1]
 
+        if top.get('raw'):
+            # Inside @laptop ... @laptopstop nothing is Bowline: every line is a
+            # command for the laptop, kept exactly as it was written, braces and
+            # sigils and all. Blank lines and comment lines were already skipped.
+            if trimmed == LAPTOP_STOP:
+                top['close_line'] = number
+                stack.pop()
+                continue
+            if trimmed.split(None, 1)[0] == LAPTOP_MARK:
+                raise BowlineError(number, 'This is a second @laptop, and the one on line ' +
+                                str(top['header_line']) + ' is still open. Close it with @laptopstop '
+                                'first, or write the line as a command if the laptop should run it.')
+            top['children'].append({'kind': 'line', 'line': number, 'text': raw})
+            continue
+
         if trimmed == '}':
             if len(stack) == 1:
                 raise BowlineError(number, 'This "}" has no "{" to close.')
@@ -513,6 +544,32 @@ def build_tree(lines):
 
         if trimmed[0] == '}':
             raise BowlineError(number, '"}" has to be on a line by itself, with nothing after it.')
+
+        if trimmed == LAPTOP_MARK:
+            # @laptop opens a block of commands for the laptop. It is closed by
+            # @laptopstop, not by a }, because what is inside it is not Bowline.
+            node = {
+                'kind': 'block',
+                'header_line': number,
+                'header': raw,
+                'head': '@',
+                'children': [],
+                'close_line': 0,
+                'else_block': None,
+                'depth': len(stack) - 1,
+                'raw': True
+            }
+            top['children'].append(node)
+            stack.append(node)
+            continue
+
+        if trimmed == LAPTOP_STOP:
+            raise BowlineError(number, '@laptopstop has no @laptop to close. Write @laptop on a line of '
+                            'its own before the commands, and @laptopstop after them.')
+        first_word = trimmed.split(None, 1)[0]
+        if first_word in (LAPTOP_MARK, LAPTOP_STOP):
+            raise BowlineError(number, 'Write "' + first_word + '" on a line of its own, with nothing '
+                            'after it: @laptop above the commands, @laptopstop under them.')
 
         if trimmed[-1] == '{':
             node = {
@@ -565,6 +622,9 @@ def build_tree(lines):
 
     if len(stack) > 1:
         open_node = stack[-1]
+        if open_node.get('raw'):
+            raise BowlineError(open_node['header_line'], 'This @laptop was never closed. Every @laptop needs '
+                            '@laptopstop on a line of its own, after the commands it runs.')
         raise BowlineError(open_node['header_line'], 'This "{" was never closed. Every { needs a } on a line '
                         'of its own.')
 
@@ -1003,6 +1063,9 @@ class Parser(object):
         self.take()
         if word == 'watch':
             return self.watch_body()
+        if word in ('laptop', 'laptopstop'):
+            raise BowlineError(self.line, '@' + word + ' goes on a line of its own, and it is read before '
+                            'anything else on its line: @laptop above the commands, @laptopstop under them.')
         if word == 'trust' or word == 'ask':
             raise BowlineError(self.line, ASK_FROM_PERSON)
         if word == 'send' or word == 'receive':
@@ -2811,6 +2874,9 @@ def place(state, line, file_label):
 
 def run_block(node, state):
     state['current_line'] = node['header_line']
+    if node.get('raw'):
+        run_laptop_block(node, state)
+        return
     header = parse_line(node['header'], node['header_line'])
     if header is None:
         return
@@ -3545,6 +3611,64 @@ def run_queue(header, node, state):
                 raise BowlineError(line, 'I can\'t move "' + entry + '" to ' + QUEUE_DONE + '/: ' + str(error))
     except KeyboardInterrupt:
         state['io'].write_err('Bowline: stopped taking things from the queue.\n')
+
+
+# ---------------------------------------------------------------------------
+# 4x. THE LAPTOP: @laptop ... @laptopstop.
+#
+#     @laptop
+#     mkdir today
+#     echo hello > today/note.txt
+#     @laptopstop
+#
+#     Everything between the two lines is a command for the laptop, written the
+#     way it would be typed there, and the run carries it over word for word: no
+#     Bowline parsing, no rewriting, no quoting on the way. @laptopstop gives the
+#     run back to Bowline, so the lines under it are Bowline again.
+#
+#     Two rules keep this from becoming a hole in the language:
+#       - it only happens inside a block. Nothing outside @laptop ... @laptopstop
+#         ever reaches the laptop, and the pair cannot be left open: a missing
+#         @laptopstop is a mistake that names the line of the @laptop.
+#       - the person still decides. With --ask on, the block shows every line it
+#         is about to run and waits for one y, the same way @run does. A .bow
+#         file cannot turn that off, and cannot turn it on.
+#
+#     A line that fails stops the run there, on its own line number, instead of
+#     letting the rest of the block run on top of a half-finished job.
+# ---------------------------------------------------------------------------
+
+def laptop_lines(node):
+    # The commands in a block, in order, each with the line it was written on.
+    # A blank line or a comment is skipped: it says nothing to the laptop.
+    commands = []
+    for child in node['children']:
+        if child['kind'] != 'line':
+            continue
+        text = child['text'].strip()
+        if text == '' or text.startswith('#'):
+            continue
+        commands.append((child['line'], text))
+    return commands
+
+
+def run_laptop_block(node, state):
+    commands = laptop_lines(node)
+    if not commands:
+        raise BowlineError(node['header_line'], '@laptop has nothing under it. Write the commands on the '
+                        'lines under it, and @laptopstop after them.')
+    if not ask('run these commands on the laptop', [text for _, text in commands], state,
+               node['header_line']):
+        return
+    for number, text in commands:
+        state['current_line'] = number
+        state['io'].write('laptop> ' + text + '\n')
+        try:
+            code = laptop.run(text, state, number, number)
+        except laptop.LaptopProblem as problem:
+            raise BowlineError(number, str(problem))
+        if code != 0:
+            raise BowlineError(number, 'the laptop command failed (exit code ' + str(code) + '): ' + text)
 
 
 # ---------------------------------------------------------------------------
@@ -5241,7 +5365,8 @@ def new_state(options):
         'using': [],
         'file_dir': options.get('base_dir'),
         'main_name': options.get('main_name'),
-        'return_ok': False
+        'return_ok': False,
+        'laptop': options.get('laptop')
     }
 
 
@@ -5258,7 +5383,11 @@ def run_program(text, options):
 
     if state['ask']:
         io.write_err("Bowline: asking is on, so I will stop before @run, @write, @canvas, @open, "
-                     "@get, @post, @use, @listen, @answer and @watch, and wait for a y.\n")
+                     "@get, @post, @use, @listen, @answer, @watch and @laptop, and wait for a y.\n")
+
+    if (state['laptop'] or {}).get('mode') == 'inbox':
+        io.write_err('Bowline: an @laptop block goes to the laptop through the Bowline app, and '
+                     'its inbox is ' + str(state['laptop'].get('folder')) + '.\n')
 
     on_ready = options.get('on_ready')
     if on_ready:
@@ -5316,6 +5445,7 @@ def run_file(file_path, options):
 USAGE = '''Bowline - a small language that wants you to be careful.
 
   bowline hello.bow              run a file
+  bowline --laptop inbox F f.bow send @laptop blocks through the app inbox at F
   bowline --ask hello.bow        run it stopping to ask before @run, @write,
                                  @canvas, @open, @get, @post and @use
   python3 bowline.py hello.bow   the same thing, without the launcher
@@ -5327,6 +5457,7 @@ A .bow file has one statement per line. A sigil starts each one:
   ~   ties a name to a value     ~ name : text = "Sofa"
   >   sends a value out          > "hello " + name
   @   calls the machine          @run "echo hi"
+  @laptop ... @laptopstop        the lines between them run on the laptop, exactly as written
   ?   decides                    ? age > 12 { ... }
   !   the other path             ! { ... }
   *   repeats                    * 3 { ... } or * x < 10 { ... }
@@ -5357,6 +5488,9 @@ A .bow file has one statement per line. A sigil starts each one:
   % note in notes {
     > note
   }
+  @laptop
+  dir
+  @laptopstop
   @write "note.txt" "hello"
   ~ note : text = @read "note.txt"
   ~ lines : list = @lines "note.txt"
@@ -5405,6 +5539,13 @@ is watched and what the arrival is called. A list asks
 for things with a number, a map with text, and neither is ever changed in
 place: add, put and drop give back a new one. A list or a map shows as its
 JSON, and tojson and fromjson are the same text in both directions.
+
+A laptop block is not Bowline: every line between @laptop and @laptopstop is a
+command for the laptop, run exactly as it was written, in the laptop's own
+shell, and a line that fails stops the run on its own line. Nothing outside the
+block ever reaches the laptop. When Bowline itself is running on the laptop, the
+commands run there directly; when it is running somewhere else, --laptop inbox
+<folder> sends them through the Bowline app's inbox and the app runs them.
 
 Rules: a name must be declared with ~ before you use it, a declaration needs a
 type, types never mix, text joins only with text, numbers add only to numbers,
@@ -5525,9 +5666,28 @@ def main(argv):
     args = argv[1:]
     ask_questions = False
     file_path = None
+    laptop_way = None
+    pending = 0
 
     for arg in args:
-        if arg == '--ask':
+        if pending == 1:
+            # what --laptop said: here, or inbox and then the folder
+            if arg.lower() == 'here':
+                laptop_way = {'mode': 'here'}
+                pending = 0
+                continue
+            if arg.lower() == 'inbox':
+                pending = 2
+                continue
+            sys.stderr.write('Bowline: --laptop takes "here" or "inbox FOLDER".\n')
+            return 2
+        if pending == 2:
+            laptop_way = {'mode': 'inbox', 'folder': os.path.abspath(os.path.expanduser(arg))}
+            pending = 0
+            continue
+        if arg == '--laptop':
+            pending = 1
+        elif arg == '--ask':
             ask_questions = True
         elif arg == '--trust':
             sys.stderr.write('Bowline: --trust is gone. Bowline does not ask unless you pass --ask.\n')
@@ -5544,6 +5704,10 @@ def main(argv):
             sys.stderr.write('Bowline: one file at a time, please.\n')
             return 2
 
+    if pending:
+        sys.stderr.write('Bowline: --laptop needs a word after it: "here" or "inbox FOLDER".\n')
+        return 2
+
     if file_path is None:
         sys.stderr.write(USAGE + '\n')
         return 2
@@ -5552,7 +5716,8 @@ def main(argv):
         return run_file(file_path, {
             'io': TerminalIO(),
             'ask': ask_questions,
-            'base_dir': os.getcwd()
+            'base_dir': os.getcwd(),
+            'laptop': laptop_way
         })
     except KeyboardInterrupt:
         return 130

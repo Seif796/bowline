@@ -8,8 +8,14 @@
   bowline --runs             what is running in the background, and if it is alive
   bowline --stop name        stop one of them
   bowline --log name         the last lines one of them printed
+  bowline --laptop inbox F   send @laptop blocks through the app's inbox at F
   bowline --version          print the version
   bowline help               the language help
+
+An @laptop block runs its lines on the laptop. When bowline is running on the
+laptop itself that is where they run, in the laptop's own shell. When it is
+running somewhere else, --laptop inbox <folder> hands each line to the Bowline
+app through the inbox the app already watches, and the app runs it.
 """
 
 import os
@@ -31,6 +37,7 @@ USAGE = (
     'bowline --runs                 what is running in the background\n'
     'bowline --stop name            stop one of them\n'
     'bowline --log name             the last lines one of them printed\n'
+    'bowline --laptop inbox F file  send @laptop blocks through the app inbox at F\n'
     'bowline --version              print the version\n'
     'The language help is:          bowline help\n'
 )
@@ -53,7 +60,7 @@ def version_text():
             with open(os.path.join(HERE, 'VERSION'), 'r', encoding='utf-8') as handle:
                 return handle.read().strip()
         except OSError:
-            return '4.7.3'
+            return '4.8.0'
 
 
 def child_env():
@@ -73,15 +80,58 @@ def open_shell(ask=False):
         return 0
 
 
-def run_file(path, ask):
+def laptop_arguments(laptop):
+    if not laptop:
+        return []
+    if laptop.get('mode') == 'inbox':
+        return ['--laptop', 'inbox', laptop.get('folder')]
+    return ['--laptop', 'here']
+
+
+def run_file(path, ask, laptop=None):
     command = [sys.executable, INTERPRETER]
     if ask:
         command.append('--ask')
+    command.extend(laptop_arguments(laptop))
     command.append(path)
     try:
         return subprocess.call(command, env=child_env())
     except KeyboardInterrupt:
         return 130
+
+
+def take_laptop(args):
+    # --laptop here  or  --laptop inbox FOLDER, wherever it appears on the line.
+    # Everything else is left for the rest of main() to read.
+    rest = []
+    laptop = None
+    position = 0
+    while position < len(args):
+        argument = args[position]
+        position += 1
+        if argument != '--laptop':
+            rest.append(argument)
+            continue
+        if position >= len(args):
+            sys.stdout.write('Bowline: --laptop takes "here" or "inbox FOLDER".\n')
+            return None, None
+        what = args[position].lower()
+        position += 1
+        if what == 'here':
+            laptop = {'mode': 'here'}
+        elif what == 'inbox':
+            if position >= len(args):
+                sys.stdout.write('Bowline: --laptop inbox needs the folder the Bowline app watches, '
+                                 'the one with a done folder inside it.\n')
+                return None, None
+            laptop = {'mode': 'inbox',
+                      'folder': os.path.abspath(os.path.expanduser(args[position]))}
+            position += 1
+        else:
+            sys.stdout.write('Bowline: --laptop takes "here" or "inbox FOLDER", and "' + what +
+                             '" is neither.\n')
+            return None, None
+    return laptop, rest
 
 
 def background(path, ask):
@@ -140,6 +190,11 @@ def show_log(name):
 
 def main(argv=None):
     args = list(sys.argv[1:] if argv is None else argv)
+    laptop, rest = take_laptop(args)
+    if laptop is None and rest is None:
+        return 2
+    if laptop is not None:
+        args = rest
     if not args:
         return open_shell(False)
 
@@ -153,7 +208,7 @@ def main(argv=None):
     if first == '--ask':
         if len(args) < 2:
             return open_shell(True)
-        return run_file(args[1], True)
+        return run_file(args[1], True, laptop)
     if first == '--background':
         if len(args) < 2:
             sys.stdout.write('Bowline: --background needs a .bow file.\n')
@@ -174,7 +229,7 @@ def main(argv=None):
     if first == '--trust':
         sys.stdout.write('Bowline: --trust is gone. Bowline does not ask unless you pass --ask.\n')
         return 2
-    return run_file(first, False)
+    return run_file(first, False, laptop)
 
 
 if __name__ == '__main__':

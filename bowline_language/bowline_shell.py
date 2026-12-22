@@ -10,6 +10,10 @@
 #   bowline_shell.py somefile.bow    run that file at startup, then the prompt
 #   the inbox folder beside this file: a .bow file that appears there is run,
 #   then moved to inbox/done.
+#
+# The same inbox carries @laptop blocks from a Bowline that is running somewhere
+# else: a .job file holds one command for this laptop, this window runs it, and
+# the answer goes back into inbox/done as a .out file. See bowline_laptop.py.
 
 import json
 import os
@@ -21,6 +25,10 @@ import tempfile
 import threading
 import time
 
+try:
+    from . import bowline_laptop
+except (ImportError, ValueError):
+    import bowline_laptop
 import bowline_runs
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -28,7 +36,7 @@ INTERPRETER = os.path.join(HERE, 'bowline.py')
 EXAMPLES = os.path.join(HERE, 'examples')
 INBOX = os.path.join(HERE, 'inbox')
 RUN_FILE_NAME = '.bowline-run.bow'
-VERSION_FALLBACK = '4.7.3'
+VERSION_FALLBACK = '4.8.0'
 SHELL_BUILD = '6'
 
 # The two things bowline.py prints right before it waits for the keyboard.
@@ -292,7 +300,8 @@ class Inbox(object):
         ready = []
         with self.lock:
             for name in names:
-                if not name.lower().endswith('.bow'):
+                lower = name.lower()
+                if not (lower.endswith('.bow') or lower.endswith('.job')):
                     continue
                 path = os.path.join(self.folder, name)
                 try:
@@ -310,7 +319,19 @@ class Inbox(object):
                 # been closed. A half-written program never runs.
                 if self.seen.get(name) == key and stat.st_size > 0 and (now - stat.st_mtime) >= 0.4:
                     self.queued.add(name)
-                    ready.append(path)
+                    if lower.endswith('.job'):
+                        # A laptop job is taken by renaming it, so the side that
+                        # is waiting can tell "the app has it" from "the app is
+                        # not open". The answer goes to done/ under the same name.
+                        taken = os.path.join(self.folder, name[:-4] + '.busy')
+                        try:
+                            os.replace(path, taken)
+                        except OSError:
+                            continue
+                        ready.append({'kind': 'laptop', 'path': taken,
+                                      'answer': os.path.join(self.done, name[:-4] + '.out')})
+                    else:
+                        ready.append({'kind': 'program', 'path': path})
             self.seen = present
         for path in ready:
             self.jobs.put(path)
@@ -350,6 +371,7 @@ class Shell(object):
         self.stopped = False
         self.inputs = Inputs()
         self.inbox = Inbox(INBOX)
+        self.laptop = None
 
     # -- writing -----------------------------------------------------------
 
@@ -459,6 +481,10 @@ class Shell(object):
         elif name == ':inbox':
             self.say(INBOX)
             self.note('a .bow file put there runs, then moves to ' + self.inbox.done)
+            self.note('a .job file put there is one command for this laptop: it runs, and the '
+                      'answer goes to ' + self.inbox.done)
+        elif name == ':laptop':
+            self.set_laptop(rest)
         elif name == ':version':
             self.say('Bowline ' + interpreter_version() + ', shell build ' + SHELL_BUILD)
         else:
@@ -481,12 +507,36 @@ class Shell(object):
             (':log name', 'show the last lines one of them printed'),
             (':cd', 'show the folder Bowline runs in; ":cd path" changes it'),
             (':inbox', 'show the folder an editor can drop a .bow file into'),
+            (':laptop', 'where @laptop blocks run: here, or through the app inbox'),
             (':quit', 'leave'),
         ]
         self.say()
         for name, what in rows:
             self.say('  ' + self.paint(MINT, name.ljust(16)) + what)
         self.say()
+
+    def set_laptop(self, value):
+        parts = value.split(None, 1)
+        what = parts[0].lower() if parts else ''
+        if not what:
+            if self.laptop and self.laptop.get('mode') == 'inbox':
+                self.say('@laptop goes to the laptop through the app inbox at ' + self.laptop.get('folder'))
+            else:
+                self.say('@laptop runs on this machine.')
+            self.note('":laptop here" runs the commands here; ":laptop inbox <folder>" sends them '
+                      'through the Bowline app, and ":laptop inbox" alone uses ' + INBOX)
+            return
+        if what == 'here':
+            self.laptop = None
+            self.say('@laptop runs on this machine.')
+            return
+        if what == 'inbox':
+            folder = self.resolve(parts[1].strip() if len(parts) > 1 else INBOX)
+            self.laptop = {'mode': 'inbox', 'folder': folder}
+            self.say('@laptop goes to the laptop through the app inbox at ' + folder)
+            self.note('the Bowline app has to be open on the laptop: it is what runs the lines.')
+            return
+        self.note('say ":laptop here" or ":laptop inbox <folder>"')
 
     def show_lines(self):
         if not self.lines:
@@ -686,7 +736,11 @@ class Shell(object):
         self.say()
         self.last_output = self.run_lines(self.lines, self.last_output)
 
-    def run_job(self, path):
+    def run_job(self, job):
+        if job.get('kind') == 'laptop':
+            self.run_laptop_job(job)
+            return
+        path = job['path']
         name = os.path.basename(path)
         try:
             lines = self.read_lines(path)
@@ -701,6 +755,36 @@ class Shell(object):
         self.run_lines(lines, '')
         self.note('(done: ' + name + ')')
         self.inbox.finish(path)
+
+    def run_laptop_job(self, job):
+        # One command for this laptop, sent by a Bowline that is running
+        # somewhere else. It runs in its own folder, its output shows here, and
+        # the answer goes back beside the job so the other side can read it.
+        path = job['path']
+        name = os.path.basename(path)
+        self.note('(from the inbox: ' + name + ')')
+        self.say()
+        try:
+            command, folder, code, output = bowline_laptop.run_job(path, self.folder)
+        except bowline_laptop.LaptopProblem as problem:
+            command, folder, code, output = '', self.folder, 1, str(problem) + '\n'
+        self.say(self.paint(MINT, 'laptop> ') + command)
+        if output:
+            self.write(output)
+            if not output.endswith('\n'):
+                self.say()
+        try:
+            bowline_laptop.write_answer(job['answer'], code, output)
+        except OSError as problem:
+            self.note('(I can\'t write the answer: ' + str(problem) + ')')
+        if code != 0:
+            self.note('(that command failed with exit code ' + str(code) + ')')
+        else:
+            self.note('(done: ' + name + ')')
+        try:
+            os.remove(path)
+        except OSError:
+            pass
 
     def run_lines(self, lines, previous):
         code = '\n'.join(lines) + '\n'
@@ -722,6 +806,7 @@ class Shell(object):
         command = [sys.executable, '-u', INTERPRETER]
         if self.ask:
             command.append('--ask')
+        command.extend(laptop_arguments(self.laptop))
         command.append(path)
 
         environment = dict(os.environ)
@@ -859,6 +944,16 @@ def read_pipe(stream, chunks):
         chunks.put(None)
 
 
+def laptop_arguments(laptop):
+    # The same two words the command line takes, so the shell and "bowline file.bow"
+    # hand the interpreter the same thing.
+    if not laptop:
+        return []
+    if laptop.get('mode') == 'inbox':
+        return ['--laptop', 'inbox', laptop.get('folder')]
+    return ['--laptop', 'here']
+
+
 def stop_process(process):
     if process.poll() is not None:
         return
@@ -889,12 +984,15 @@ def banner(shell, version):
         shell.say(paint(DIM, '  Asking is off: Bowline does what you ask without stopping.'))
     shell.say(paint(DIM, '  folder: ' + shell.folder))
     shell.say(paint(DIM, '  inbox:  ' + INBOX))
+    if shell.laptop and shell.laptop.get('mode') == 'inbox':
+        shell.say(paint(DIM, '  @laptop goes through the app inbox at ' + str(shell.laptop.get('folder'))))
     shell.say()
 
 
 def main(argv):
     setup_console()
     ask = False
+    laptop = None
     startup = None
     background = None
     stop_name = None
@@ -930,6 +1028,23 @@ def main(argv):
             position += 1
         elif argument == '--runs':
             list_runs = True
+        elif argument == '--laptop':
+            if position >= len(arguments):
+                sys.stdout.write('Bowline: --laptop takes "here" or "inbox FOLDER".\n')
+                return 2
+            what = arguments[position].lower()
+            position += 1
+            if what == 'here':
+                laptop = None
+            elif what == 'inbox':
+                if position >= len(arguments):
+                    sys.stdout.write('Bowline: --laptop inbox needs the folder the app watches.\n')
+                    return 2
+                laptop = {'mode': 'inbox', 'folder': os.path.abspath(os.path.expanduser(arguments[position]))}
+                position += 1
+            else:
+                sys.stdout.write('Bowline: --laptop takes "here" or "inbox FOLDER".\n')
+                return 2
         elif argument in ('-h', '--help'):
             sys.stdout.write('Bowline shell: type Bowline lines in a terminal and run them.\n\n'
                              '  bowline                        start the shell; it does what you ask\n'
@@ -938,7 +1053,8 @@ def main(argv):
                              '  bowline --background name.bow  start it with no window and leave it running\n'
                              '  bowline --runs                 what is running in the background\n'
                              '  bowline --stop name            stop one of them\n'
-                             '  bowline --log name             the last lines one of them printed\n\n'
+                             '  bowline --log name             the last lines one of them printed\n'
+                             '  bowline --laptop inbox F       send @laptop blocks through the app inbox at F\n\n'
                              'Inside: :help lists the commands, :quit leaves. A .bow file put in the\n'
                              'inbox folder beside this file runs, then moves to inbox/done.\n')
             return 0
@@ -974,7 +1090,8 @@ def main(argv):
                 return 2
             try:
                 record = bowline_runs.start(INTERPRETER, path, folder,
-                                            extra_args=['--ask'] if ask else [])
+                                            extra_args=(['--ask'] if ask else []) +
+                                            laptop_arguments(laptop))
             except (RuntimeError, OSError) as problem:
                 sys.stdout.write('Bowline: ' + str(problem) + '\n')
                 return 2
@@ -1010,6 +1127,7 @@ def main(argv):
 
     colour = Paint()
     shell = Shell(prepare_folder(), ask, colour)
+    shell.laptop = laptop
     shell.start()
     banner(shell, interpreter_version())
 

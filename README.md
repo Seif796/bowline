@@ -43,13 +43,65 @@ that is wide
 
 `bowline hello.bow` runs a file. `bowline` on its own opens a prompt: type a line, press Enter, type the next one, and an empty line runs what you have typed. `bowline --ask hello.bow` stops and asks before it writes, runs, opens or fetches anything.
 
+## Running commands on the laptop
+
+Two lines turn the run into commands for the laptop itself:
+
+```
+> "before"
+
+@laptop
+mkdir today
+echo hello > today/note.txt
+cat today/note.txt
+@laptopstop
+
+> "after: " + @read "today/note.txt"
+```
+
+```
+$ bowline laptop.bow
+before
+laptop> mkdir today
+laptop> echo hello > today/note.txt
+laptop> cat today/note.txt
+hello
+after: hello
+```
+
+Every line between `@laptop` and `@laptopstop` is a command for the laptop, taken exactly as it was written: Bowline does not read it, quote it or change it, and `#` is the only thing it still treats as a comment. Each line is shown before it runs, its output is shown as it arrives, and a line that fails stops the run on that line with its exit code instead of letting the rest of the block run on top of a half-finished job.
+
+- **Nothing outside the block touches the laptop.** The lines before and after it are ordinary Bowline.
+- **A block cannot be left open.** A missing `@laptopstop` is a mistake that names the line of the `@laptop`, and a `@laptopstop` with nothing open is a mistake too.
+- **One line is one command.** A shell construct that needs several lines has to be written on one line, or put in a script file and run by that line.
+- **`--ask` still asks.** With asking on, the block shows every line it is about to run and waits for one `y`; a `.bow` file cannot turn that off. Asking is off by default, so the block runs as written.
+
+When Bowline is running on the laptop itself, which is the usual case, the lines run there, in the laptop's own shell (`cmd.exe` on Windows, `/bin/sh` elsewhere), in the folder of the `.bow` file. When Bowline is running somewhere else, `--laptop inbox <folder>` sends each line to the Bowline app on the laptop through the inbox the app already watches, and the app runs it and writes the answer back. If the app is not open, the run says so instead of waiting forever.
+
+## If `bowline` is not found after `pip install`
+
+On Windows, `pip` can put `bowline.exe` in the user's Scripts folder, which is not on the `PATH`. Python itself is always on it, so this always works:
+
+```
+python -m bowline_language hello.bow
+```
+
+To get `bowline` itself on the `PATH`, add that folder once, in PowerShell, and open a new terminal:
+
+```powershell
+$scripts = python -c "import site,os;print(os.path.join(site.USER_BASE,'Scripts'))"
+setx PATH "$env:PATH;$scripts"
+```
+
+If `setx` refuses because the `PATH` is very long, use `python -m bowline_language` instead; it is the same program.
+
 ## What it is
 
 - **One statement per line.** `#` starts a comment.
 - **Every value has a type you write down**, as in `~ width : number = 4`. Put text into a number variable and the run stops on that line with a sentence that says what to change.
 - **Numbers are exact decimals, never floating point.** `0.1 + 0.2` is `0.3`, and `1 / 3` is refused rather than rounded: *line 7: 1 / 3 doesn't come out exactly; it goes on forever. Bowline won't round it for you.*
 - **Lists and maps never change in place.** `add`, `put` and `drop` give back a new one, so a value two names hold can never change behind your back.
-- **Anything that touches the computer is a sigil with a name**: `@write`, `@read`, `@lines`, `@get`, `@post`, `@run`, `@serve`, `@every`, `@watch`, `@retry`, `@test`. With `--ask`, the program prints exactly what it is about to do and waits for a `y`, and a `.bow` file cannot switch the questions off for itself.
+- **Anything that touches the computer is a sigil with a name**: `@write`, `@read`, `@lines`, `@get`, `@post`, `@run`, `@serve`, `@every`, `@watch`, `@retry`, `@test`, and `@laptop ... @laptopstop` for the laptop's own shell. With `--ask`, the program prints exactly what it is about to do and waits for a `y`, and a `.bow` file cannot switch the questions off for itself.
 - **Three ways to run it**: the Python package, the VS Code extension, and the playground in a browser tab.
 
 ## When to use it, and when not to
@@ -62,7 +114,7 @@ The long version, with real programs and their real output, is at **https://bowl
 
 ## What it does not have yet
 
-Version 4.7.3 has no package manager and no third-party packages. No `split`, `join`, `replace`, `trim`, `upper` or `lower`. No `typeof`. JSON `null` is refused, not invented. No response headers, no route with a name in its path such as `/notes/:id`. Requests are handled one at a time. A command cannot change a variable outside it.
+Version 4.8.0 has no package manager and no third-party packages. No `split`, `join`, `replace`, `trim`, `upper` or `lower`. No `typeof`. JSON `null` is refused, not invented. No response headers, no route with a name in its path such as `/notes/:id`. Requests are handled one at a time. A command cannot change a variable outside it. A line in an `@laptop` block is one command: a shell construct that needs several lines has to be one line, or a script file that the line runs.
 
 ## Where else
 
@@ -75,7 +127,7 @@ Version 4.7.3 has no package manager and no third-party packages. No `split`, `j
 
 ## The examples
 
-`bowline_language/examples/` holds 23 small programs: `hello.bow` for the basics, `data.bow` for lists, maps and JSON, `control.bow` for files and commands, `site.bow` for a page and a server, `tests.bow` for `@test`, and others for `@every`, `@cron`, `@retry`, `@watch` and `@try`.
+`bowline_language/examples/` holds 24 small programs: `hello.bow` for the basics, `data.bow` for lists, maps and JSON, `control.bow` for files and commands, `site.bow` for a page and a server, `tests.bow` for `@test`, `laptop.bow` for `@laptop`, and others for `@every`, `@cron`, `@retry`, `@watch` and `@try`.
 
 ## License
 
