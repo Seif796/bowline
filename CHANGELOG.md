@@ -30,7 +30,9 @@ version.
 - **The inbox belongs to the app.** Bowline makes it readable only by its owner
   (`0700`), makes the token readable only by its owner (`0600`), and writes
   every job the app runs or refuses to `inbox/jobs.log` with its exit code and
-  command.
+  command. An install the account cannot write to (a package folder owned by
+  another account) keeps its inbox in `~/.bowline/inbox` instead, and the app
+  still opens.
 
 ## 4.8.0 - 22 December 2026
 
